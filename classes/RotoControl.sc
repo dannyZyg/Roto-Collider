@@ -93,6 +93,23 @@ GetFirmwareVersionResponseDecoder : GenericResponseDecoder {
     }
 }
 
+GetModeResponseDecoder : GenericResponseDecoder {
+    var <mode, <pageIndex;
+
+    *new {
+        ^super.new(numExpectedBytes: 4);
+    }
+
+    parseAdditionalByte { |byte|
+        case
+        { receivedBytes == 3 } { mode = byte }
+        { receivedBytes == 4 } {
+          pageIndex = byte / 8;
+          ("RotoControl Mode: [ " ++ RotoMode.getModeAsString(mode) ++ " ] - Page Index : " ++ pageIndex).postln;
+        };
+    }
+}
+
 RotoMode {
     const <midi = 0;
     const <plugin = 1;
@@ -349,6 +366,7 @@ RotoControl {
     init { |portString|
         this.commands = Dictionary.with(*[
           'GET_FIRMWARE_VERSION' -> {RotoCommand.new(name: "GET FW VERSION", code: "2.1", message: [90, 1, 1, 0, 0], responseDecoder: GetFirmwareVersionResponseDecoder())},
+          'GET_MODE' -> {RotoCommand.new(name: "GET MODE", code: "2.2", message: [90, 1, 2, 0, 0], responseDecoder: GetModeResponseDecoder())},
           'SET_MODE' -> {RotoCommand.new(name: "SET MODE", code: "2.3", message: nil, responseDecoder: GenericResponseDecoder())},
         ]);
 
@@ -359,7 +377,7 @@ RotoControl {
     }
 
     stop {
-      this.serialHandler.stop();
+        this.serialHandler.stop();
     }
 
     //startConfigUpdate {
@@ -385,67 +403,14 @@ RotoControl {
     //}
 
     getFirmwareVersion {
-        var name = "GET FW VERSION";
-        var code = "2.1";
-        var cl = [0, 0];
-        var message = [90, 1, 1] ++ cl;
         var command = this.commands.at('GET_FIRMWARE_VERSION').value;
-
-        command.message = message;
         this.serialHandler.write(command);
     }
 
-    //getMode {
-    //    var cl = [0, 0];
-    //    var message = [90, 1, 2] ++ cl;
-    //    var name = "GET MODE";
-    //    var code = "2.2";
-    //
-    //    var responseDecoder = Routine {|byte|
-    //        var state = "waiting";
-    //        var firstByte = 165;
-    //        var expectedLen = 4;
-    //        var responseCode, mode, pageIndex;
-    //        var receivedBytes = 0;
-    //
-    //        loop {
-    //            if (receivedBytes == 0) {
-    //                if (firstByte != 165) {
-    //                    ("Received error: " ++ byte).postln;
-    //                    state = "failed";
-    //                };
-    //            };
-    //
-    //            if (receivedBytes == 1) {
-    //                responseCode = byte;
-    //
-    //                if (responseCode != 0) {
-    //                    state = "failed";
-    //                };
-    //            };
-    //
-    //            if (state == "waiting") {
-    //                if (receivedBytes == 2) {
-    //                    mode = byte;
-    //                };
-    //
-    //                if (receivedBytes == 3) {
-    //                    pageIndex = byte / 8;
-    //                    state = "success";
-    //                    ("RotoControl Mode: [ " ++ RotoMode.getModeAsString(mode) ++ " ] - Page Index : " ++ pageIndex).postln;
-    //                };
-    //            };
-    //
-    //            receivedBytes = receivedBytes + 1;
-    //
-    //            byte = state.yield;
-    //
-    //        };
-    //    };
-    //
-    //    var command = RotoCommand.new(name, code, message, responseDecoder);
-    //    this.write(command);
-    //}
+    getMode {
+        var command = this.commands.at('GET_MODE').value;
+        this.serialHandler.write(command);
+    }
 
     setMode { |mode, pageIndex|
         var command = this.commands.at('SET_MODE').value;
