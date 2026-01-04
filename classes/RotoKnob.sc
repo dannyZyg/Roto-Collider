@@ -54,7 +54,7 @@ RotoKnob {
         setupIndex       = args.at(\setupIndex)       ?? 0;
         controlIndex     = args.at(\controlIndex)     ?? 0;
         controlMode      = args.at(\controlMode)      ?? ControlMode.cc7Bit;
-        controlChannel   = args.at(\controlChannel)   ?? 0;
+        controlChannel   = args.at(\controlChannel)   ?? 1;
         controlParam     = args.at(\controlParam)     ?? 0;
         nrpnAddress      = args.at(\nrpnAddress)      ?? 0;
         minValue         = args.at(\minValue)         ?? 0;
@@ -75,25 +75,38 @@ RotoKnob {
             Error("RotoKnob.new: controlIndex must be between 0 and 31 (inclusive).").throw;
         };
 
-        if ((controlChannel) < 0 or: (controlChannel > 10)) {
-            Error("RotoKnob.new: controlChannel must be between 0 and 16 (inclusive).").throw;
+        if ((controlChannel) < 1 or: (controlChannel > 10)) {
+            Error("RotoKnob.new: controlChannel must be between 1 and 10 (inclusive).").throw;
         };
 
         if ((controlMode < ControlMode.cc7Bit) or: (controlMode > ControlMode.nrpn14Bit)) {
-            Error("RotoKnob.new: ControlMode must be between 0 and 4 (inclusive) - see ControlMode class").throw;
+            Error("RotoKnob.new: ControlMode must be between 0 and 3 (inclusive) - see ControlMode class").throw;
         };
 
         if ((ControlMode.isCC(controlMode)) and: (nrpnAddress != 0)) {
             Error("RotoKnob.new: If controlMode is cc7Bit or cc14Bit, nrpnAddress must be 0.").throw;
         };
 
-        if ((minValue < 0) or: (minValue > max7Bit)) {
-            Error("RotoKnob.new: minValue must be between 0 and 127 (inclusive).").throw;
+        if (ControlMode.is7Bit(controlMode)) {
+            if ((minValue < 0) or: (minValue > max7Bit)) {
+                Error("RotoKnob.new: minValue must be between 0 and " ++ max7Bit ++ " (inclusive).").throw;
+            };
+
+            if ((maxValue < 0) or: (maxValue > max7Bit)) {
+                Error("RotoKnob.new: maxValue must be between 0 and " ++ max7Bit ++ " (inclusive).").throw;
+            };
         };
 
-        if ((maxValue < 0) or: (maxValue > max7Bit)) {
-            Error("RotoKnob.new: maxValue must be between 0 and 127 (inclusive).").throw;
+        if (ControlMode.is14Bit(controlMode)) {
+            if ((minValue < 0) or: (minValue > max14Bit)) {
+                Error("RotoKnob.new: minValue must be between 0 and " ++ max14Bit ++ " (inclusive).").throw;
+            };
+
+            if ((maxValue < 0) or: (maxValue > max14Bit)) {
+                Error("RotoKnob.new: maxValue must be between 0 and " ++ max14Bit ++ " (inclusive).").throw;
+            };
         };
+
 
         if (hapticMode != HapticMode.knob300) {
             if ((indentPosition1 != 255) or: (indentPosition2 != 255)) {
@@ -115,15 +128,15 @@ RotoKnob {
         };
 
         if ((hapticMode < HapticMode.knob300) or: (hapticMode > HapticMode.knob300CentreIndent)) {
-            Error("RotoKnob.new: HapticMode must be between 0 and 3 (inclusive) - see HapticMode class").throw;
+            Error("RotoKnob.new: HapticMode must be between 0 and 2 (inclusive) - see HapticMode class").throw;
         };
 
         if (hapticMode == HapticMode.knobNStep) {
             if (hapticStepNames.size < 2) {
                 Error("RotoKnob.new: You must provide at least 2 haptic step names for HapticMode.knobNStep").throw;
             };
-            if (hapticStepNames.size > 16) {
-                Error("RotoKnob.new: You must provide no more than 16 haptic step names for HapticMode.knobNStep").throw;
+            if (hapticStepNames.size > 10) {
+                Error("RotoKnob.new: You must provide no more than 10 haptic step names for HapticMode.knobNStep").throw;
             };
 
             hapticStepNames.do { |name, i|
@@ -204,7 +217,6 @@ RotoKnob {
         var start = [90, 2, 7];
         var cl, si, ci, cm, cc, cp, na, mn, mx, cn, cs, hm, ip1, ip2, hs, sn;
 
-        this.getMSBLSB(29 + (this.hapticStepNames.size * 13)).postln;
         cl = this.getMSBLSB(29 + (this.hapticStepNames.size * 13));
 
         si = this.setupIndex;
@@ -215,8 +227,8 @@ RotoKnob {
         cp = this.controlParam;
 
         na = if (ControlMode.isNRPN(this.controlMode)) {this.getMSBLSB(this.nrpnAddress)} {[0, 0]};
-        mn = if (ControlMode.is7Bit) {[0, this.minValue]} {this.getMSBLSB(this.minValue)};
-        mx = if (ControlMode.is7Bit) {[0, this.maxValue]} {this.getMSBLSB(this.maxValue)};
+        mn = if (ControlMode.is7Bit(controlMode)) {[0, this.minValue]} {this.getMSBLSB(this.minValue)};
+        mx = if (ControlMode.is7Bit(controlMode)) {[0, this.maxValue]} {this.getMSBLSB(this.maxValue)};
         cn = this.controlName.toNullTerminatedASCIIArray();
 
         cs = this.colorScheme;
@@ -230,6 +242,6 @@ RotoKnob {
         // Combine all the elements, both lists and individual values can be joined
         message = start ++ cl ++ [si, ci, cm, cc, cp] ++ na ++ mn ++ mx ++ cn ++ [cs, hm, ip1, ip2, hs] ++ sn;
 
-        ^ Int8Array.newFrom(message);
+        ^ message;
     }
 }

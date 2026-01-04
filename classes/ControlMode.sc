@@ -27,4 +27,12 @@ ControlMode {
 
         ^false;
     }
+
+    *is14Bit {
+        arg val;
+
+        if ((val == cc14Bit) or: (val == nrpn14Bit)) {^true};
+
+        ^false;
+    }
 }

@@ -64,6 +64,14 @@ RotoControl {
                     responseDecoder: GenericResponseDecoder(),
                 )
             },
+            'SET_KNOB_CONTROL_CONFIG' -> {
+                RotoCommand.new(
+                    name: "SET KNOB CONTROL CONFIG",
+                    code: "3.7",
+                    message: nil,
+                    responseDecoder: GenericResponseDecoder(),
+                )
+            },
         ]);
 
         this.serialHandler = SerialHandler.new(portString);
@@ -118,6 +126,20 @@ RotoControl {
         var formattedName = setupName.toNullTerminatedASCIIArray();
 
         command.message = [90, 2, 4] ++ cl ++ [setupIndex] ++ formattedName;
+
+        this.startConfigUpdate();
+        this.serialHandler.write(command);
+        this.endConfigUpdate();
+    }
+
+    setControlKnobConfig { |rotoKnob|
+        var command = this.commands.at('SET_KNOB_CONTROL_CONFIG').value;
+
+        if (rotoKnob.class != RotoKnob) {
+            Error("Argument must be a RotoKnob instance").throw;
+        };
+
+        command.message = rotoKnob.createMessage();
 
         this.startConfigUpdate();
         this.serialHandler.write(command);
