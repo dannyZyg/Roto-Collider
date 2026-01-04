@@ -187,8 +187,8 @@ SerialHandler {
         writeQueue = List.new;
         port = portString.trim;
 
-        if (port.isNil) {
-            Error("You must provide a port. Select from: " ++ SerialPort.devices).throw;
+        if (port.isNil or: {SerialPort.devices().includesEqual(port).not}) {
+            Error("You must provide a valid port. Select from: " ++ SerialPort.devices).throw;
         };
 
         writerRoutine = Routine {
@@ -365,9 +365,54 @@ RotoControl {
 
     init { |portString|
         this.commands = Dictionary.with(*[
-          'GET_FIRMWARE_VERSION' -> {RotoCommand.new(name: "GET FW VERSION", code: "2.1", message: [90, 1, 1, 0, 0], responseDecoder: GetFirmwareVersionResponseDecoder())},
-          'GET_MODE' -> {RotoCommand.new(name: "GET MODE", code: "2.2", message: [90, 1, 2, 0, 0], responseDecoder: GetModeResponseDecoder())},
-          'SET_MODE' -> {RotoCommand.new(name: "SET MODE", code: "2.3", message: nil, responseDecoder: GenericResponseDecoder())},
+            'GET_FIRMWARE_VERSION' -> {
+                RotoCommand.new(
+                    name: "GET FW VERSION",
+                    code: "2.1",
+                    message: [90, 1, 1, 0, 0],
+                    responseDecoder: GetFirmwareVersionResponseDecoder(),
+                )
+            },
+            'GET_MODE' -> {
+                RotoCommand.new(
+                    name: "GET MODE",
+                    code: "2.2",
+                    message: [90, 1, 2, 0, 0],
+                    responseDecoder: GetModeResponseDecoder(),
+                )
+            },
+            'SET_MODE' -> {
+                RotoCommand.new(
+                    name: "SET MODE",
+                    code: "2.3",
+                    message: nil,
+                    responseDecoder: GenericResponseDecoder(),
+                )
+            },
+            'START_CONFIG_UPDATE' -> {
+                RotoCommand.new(
+                    name: "START CONFIG UPDATE",
+                    code: "2.4",
+                    message: [90, 1, 4, 0, 0],
+                    responseDecoder: GenericResponseDecoder(),
+                )
+            },
+            'END_CONFIG_UPDATE' -> {
+                RotoCommand.new(
+                    name: "END CONFIG UPDATE",
+                    code: "2.5",
+                    message: [90, 1, 5, 0, 0],
+                    responseDecoder: GenericResponseDecoder(),
+                )
+            },
+            'SET_SETUP_NAME' -> {
+                RotoCommand.new(
+                    name: "SET SETUP NAME",
+                    code: "3.4",
+                    message: nil,
+                    responseDecoder: GenericResponseDecoder(),
+                )
+            },
         ]);
 
         this.serialHandler = SerialHandler.new(portString);
@@ -379,28 +424,6 @@ RotoControl {
     stop {
         this.serialHandler.stop();
     }
-
-    //startConfigUpdate {
-    //    var name = "START CONFIG UPDATE";
-    //    var code = "2.4";
-    //    var command;
-    //    var cl = [0, 0];
-    //    var message = [90, 1, 4] ++ cl;
-    //
-    //    command = RotoCommand.new(name, code, message, RotoControl.genericResponseDecoder);
-    //    this.write(command);
-    //}
-    //
-    //endConfigUpdate {
-    //    var name = "END CONFIG UPDATE";
-    //    var code = "2.5";
-    //    var command;
-    //    var cl = [0, 0];
-    //    var message = [90, 1, 5] ++ cl;
-    //
-    //    command = RotoCommand.new(name, code, message, RotoControl.genericResponseDecoder);
-    //    this.write(command);
-    //}
 
     getFirmwareVersion {
         var command = this.commands.at('GET_FIRMWARE_VERSION').value;
@@ -428,19 +451,27 @@ RotoControl {
         this.serialHandler.write(command);
     }
 
-    //setSetupName { |setupIndex, setupName|
-    //    var message, command;
-    //    var name = "SET SETUP NAME";
-    //    var code = "3.4";
-    //    var cl = [0, 14];
-    //    var formattedName = setupName.toNullTerminatedASCIIArray();
-    //
-    //    message = [90, 2, 4] ++ cl ++ [setupIndex] ++ formattedName;
-    //
-    //    //command = RotoCommand.new(name, code, message, RotoControl.genericResponseDecoder);
-    //    command = 'hi';
-    //    this.write(command);
-    //}
+    startConfigUpdate {
+        var command = this.commands.at('START_CONFIG_UPDATE').value;
+        this.serialHandler.write(command);
+    }
+
+    endConfigUpdate {
+        var command = this.commands.at('END_CONFIG_UPDATE').value;
+        this.serialHandler.write(command);
+    }
+
+    setSetupName { |setupIndex, setupName|
+        var command = this.commands.at('SET_SETUP_NAME').value;
+        var cl = [0, 14];
+        var formattedName = setupName.toNullTerminatedASCIIArray();
+
+        command.message = [90, 2, 4] ++ cl ++ [setupIndex] ++ formattedName;
+
+        this.startConfigUpdate();
+        this.serialHandler.write(command);
+        this.endConfigUpdate();
+    }
 }
 
 RotoKnob {
