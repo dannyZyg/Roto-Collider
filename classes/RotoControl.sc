@@ -1,6 +1,6 @@
 RotoControl {
-    const <supportedFirmwareVersion = '2.0.0';
-    const <serialAPIVersion = '1.2';
+    const <supportedFirmwareVersion = '2.1.0';
+    const <serialAPIVersion = '1.3';
     var <>commands;
 
     var <>serialHandler;
