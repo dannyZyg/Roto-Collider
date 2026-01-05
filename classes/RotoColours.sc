@@ -28,7 +28,7 @@ RotoColours {
         var maxItemsPerRow = 10;
         var window, scroll, rows;
 
-        window = Window("Color Scheme Grid", Rect(100, 100, 900, 600)).front;
+        window = Window("Roto-Control Colours", Rect(100, 100, 900, 600)).front;
         scroll = ScrollView(window, window.view.bounds.moveTo(0, 0)).resize_(5);
 
         rows = colourData.collect({ |item, i|
