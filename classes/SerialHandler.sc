@@ -7,20 +7,21 @@ SerialHandler {
     var <>writeQueue;
     var <>activeCommand;
     var <>timeoutTime;
+    var <>logger;
 
-    *new { |portString|
-        ^super.new.init(portString);
+    *new { |portString, rotoLogger|
+        ^super.new.init(portString, rotoLogger);
     }
 
-    init { |portString|
-
+    init { |portString, rotoLogger|
+        logger = rotoLogger;
         activeCommand = nil;
         timeoutTime = 0;
 
         writeQueue = List.new;
 
         if (portString.isNil or: {SerialPort.devices().includesEqual(portString.trim).not}) {
-            Error("You must provide a valid port. Select from: " ++ SerialPort.devices).throw;
+            this.logger.logError("You must provide a valid port. Select from: " ++ SerialPort.devices);
         };
 
         port = portString.trim;
@@ -34,7 +35,7 @@ SerialHandler {
                 if (activeCommand.notNil and: { timeoutTime > 0 }) {
                     // We are waiting for a response; check if we've timed out
                     if (SystemClock.beats > timeoutTime) {
-                        ("TIMEOUT: No response received for command <" ++ activeCommand.name ++ ">.").postln;
+                        this.logger.logDebug("TIMEOUT: No response received for command <" ++ activeCommand.name ++ ">.");
 
                         // Critical: The decoder Routine is now stuck. Reset it and the command state.
                         // activeCommand.responseDecoder.reset;
@@ -55,17 +56,17 @@ SerialHandler {
                     // Convert message List to Int8Array for SerialPort
                     messageToSend = Int8Array.newFrom(activeCommand.message);
 
-                    ("Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">").postln;
+                    this.logger.logDebug("Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">");
 
                     // Send the message
                     if (serialPort.notNil and: {serialPort.isOpen}) {
-                        ("Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")).postln;
+                        this.logger.logDebug("Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" "));
                         serialPort.putAll(messageToSend);
 
                         // Set the timeout for the expected response
                         timeoutTime = SystemClock.beats + timeoutDuration;
                     } {
-                        ("ERROR: Port not open, skipping command: " ++ activeCommand.name).postln;
+                        this.logger.logError("Port not open, skipping command: " ++ activeCommand.name);
                         activeCommand = nil; // Clear command to process the next one
                     };
                 };
@@ -81,7 +82,7 @@ SerialHandler {
 
                 if (byte.notNil) {
                     // Pass the byte to the active response decoder
-                    ("Received byte: " ++ byte).postln;
+                    this.logger.logDebug("Received byte: " ++ byte);
                     this.handleIncomingByte(byte);
                 };
                 0.005.yield; // Very short yield to poll frequently
@@ -95,7 +96,7 @@ SerialHandler {
         var responseState;
 
         if (activeCommand.isNil) {
-            ("WARNING: Received unsolicited byte (0x" ++ byte.asHexString ++ ")").postln;
+            this.logger.logDebug("WARNING: Received unsolicited byte (0x" ++ byte.asHexString ++ ")");
             ^this;
         };
 
@@ -104,12 +105,12 @@ SerialHandler {
 
         // State machine logic for the response
         if (responseState == \success) {
-            ("SUCCESS: Command <" ++ activeCommand.name ++ "> completed.").postln;
+            this.logger.logInfo("SUCCESS: Command <" ++ activeCommand.name ++ "> completed.");
             activeCommand = nil; // Clear the active command
         };
 
         if (responseState == \failed) {
-            ("FAILURE: Command <" ++ activeCommand.name ++ "> FAILED (Code: " ++ byte ++ ")").postln;
+            this.logger.logError("Command <" ++ activeCommand.name ++ "> FAILED (Code: " ++ byte ++ ")");
             activeCommand = nil; // Clear the active command
         };
 
@@ -118,7 +119,7 @@ SerialHandler {
     }
 
     flush {
-        "FLUSH".postln;
+        this.logger.logDebug("Flush serial buffer");
         // Drop all received bytes on the floor
         if (serialPort.notNil && serialPort.isOpen) {
             while { serialPort.next.notNil } { };
@@ -136,16 +137,16 @@ SerialHandler {
 
         // Verify if the port opened successfully
         if (this.serialPort.isOpen) {
-            ("Serial port opened successfully: " ++ this.port).postln;
+            this.logger.logInfo("Serial port opened successfully: " ++ this.port);
             this.writerRoutine.play(SystemClock);
             this.readerRoutine.play(SystemClock);
         } {
-            ("ERROR: Failed to open serial port! Check name, permissions, or if it's in use.").postln;
+            this.logger.logError("Failed to open serial port! Check name, permissions, or if it's in use.");
             this.serialPort = nil;
         };
 
         // Set a doneAction for when the port closes
-        this.serialPort.doneAction = { "RotoControl serial port got closed.".postln };
+        this.serialPort.doneAction = { this.logger.logInfo("RotoControl serial port got closed.")};
     }
 
     stop {
@@ -155,28 +156,28 @@ SerialHandler {
         };
         if (writerRoutine.notNil && writerRoutine.isPlaying) {
             writerRoutine.stop;
-            "RotoControl Writer Routine stopped.".postln;
+            this.logger.logDebug("RotoControl Writer Routine stopped.");
         };
         if (readerRoutine.notNil && readerRoutine.isPlaying) {
             readerRoutine.stop;
-            "RotoControl Reader Routine stopped.".postln;
+            this.logger.logDebug("RotoControl Reader Routine stopped.");
         };
     }
 
     write { |rotoCommand|
         if (rotoCommand.class != RotoCommand) {
-            ^("ERROR: argument is not an instance of RotoCommand").postln;
+            this.logger.logError("Argument is not an instance of RotoCommand");
         };
 
         if (rotoCommand.message.isNil) {
-            ^("ERROR: command message is not set").postln;
+            this.logger.logError("Command message is not set");
         };
 
         if (serialPort.notNil && serialPort.isOpen) {
-            ("Adding command to write queue: " ++ rotoCommand.name ++ " : " ++ rotoCommand.message).postln;
+            this.logger.logDebug("Adding command to write queue: " ++ rotoCommand.name ++ " : " ++ rotoCommand.message);
             writeQueue.add(rotoCommand);
         } {
-            ("ERROR: Serial port not open, message not added to queue: " ++ rotoCommand.name).postln;
+            this.logger.logError("Serial port not open, message not added to queue: " ++ rotoCommand.name);
         };
     }
 }

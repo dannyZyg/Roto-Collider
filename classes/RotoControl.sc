@@ -1,6 +1,7 @@
 RotoControl {
     const <supportedFirmwareVersion = '2.1.0';
     const <serialAPIVersion = '1.3';
+    var <>logger;
     var <>commands;
     var <>serialHandler;
 
@@ -73,10 +74,15 @@ RotoControl {
             },
         ]);
 
-        this.serialHandler = SerialHandler.new(portString);
+        this.logger = RotoLogger.new();
+        this.serialHandler = SerialHandler.new(portString, this.logger);
         this.serialHandler.start();
 
         ^this;
+    }
+
+    setLogLevel { |level|
+        this.logger.setLevel(level);
     }
 
     stop {
