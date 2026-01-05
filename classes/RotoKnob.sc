@@ -4,7 +4,7 @@ RotoKnob {
 
     var <>setupIndex, <>controlIndex, <>controlMode, <>controlChannel;
     var <>controlParam, <>nrpnAddress, <>minValue, <>maxValue;
-    var <>controlName, <>colorScheme, <>hapticMode;
+    var <>controlName, <>colourScheme, <>hapticMode;
     var <>indentPosition1, <>indentPosition2, <>hapticStepNames;
 
     // *new method with explicit arguments and default values
@@ -19,7 +19,7 @@ RotoKnob {
         minValue,
         maxValue,
         controlName,
-        colorScheme,
+        colourScheme,
         hapticMode,
         indentPosition1,
         indentPosition2,
@@ -36,7 +36,7 @@ RotoKnob {
             minValue: minValue,
             maxValue: maxValue,
             controlName: controlName,
-            colorScheme: colorScheme,
+            colourScheme: colourScheme,
             hapticMode: hapticMode,
             indentPosition1: indentPosition1,
             indentPosition2: indentPosition2,
@@ -60,7 +60,7 @@ RotoKnob {
         minValue         = args.at(\minValue)         ?? 0;
         maxValue         = args.at(\maxValue)         ?? max7Bit;
         controlName      = args.at(\controlName)      ?? "";
-        colorScheme      = args.at(\colorScheme)      ?? 0;
+        colourScheme      = args.at(\colourScheme)      ?? 0;
         hapticMode       = args.at(\hapticMode)       ?? HapticMode.knob300;
         indentPosition1  = args.at(\indentPosition1)  ?? 255;
         indentPosition2  = args.at(\indentPosition2)  ?? 255;
@@ -146,8 +146,8 @@ RotoKnob {
             };
         };
 
-        if ((colorScheme < 0) or: (colorScheme > 82)) {
-            Error("colorScheme must be between 0 and 82").throw;
+        if ((colourScheme < 0) or: (colourScheme > 82)) {
+            Error("colourScheme must be between 0 and 82").throw;
         };
 
         ^this;
@@ -231,7 +231,7 @@ RotoKnob {
         mx = if (ControlMode.is7Bit(controlMode)) {[0, this.maxValue]} {this.getMSBLSB(this.maxValue)};
         cn = this.controlName.toNullTerminatedASCIIArray();
 
-        cs = this.colorScheme;
+        cs = this.colourScheme;
         hm = this.hapticMode;
         ip1 = this.indentPosition1;
         ip2 = this.indentPosition2;

@@ -2,7 +2,6 @@ RotoControl {
     const <supportedFirmwareVersion = '2.1.0';
     const <serialAPIVersion = '1.3';
     var <>commands;
-
     var <>serialHandler;
 
     info {
@@ -82,6 +81,14 @@ RotoControl {
 
     stop {
         this.serialHandler.stop();
+    }
+
+    *showColours {
+        RotoColours.drawColourPalette();
+    }
+
+    showColours {
+        RotoColours.drawColourPalette();
     }
 
     getFirmwareVersion {

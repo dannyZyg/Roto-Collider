@@ -18,11 +18,12 @@ SerialHandler {
         timeoutTime = 0;
 
         writeQueue = List.new;
-        port = portString.trim;
 
-        if (port.isNil or: {SerialPort.devices().includesEqual(port).not}) {
+        if (portString.isNil or: {SerialPort.devices().includesEqual(portString.trim).not}) {
             Error("You must provide a valid port. Select from: " ++ SerialPort.devices).throw;
         };
+
+        port = portString.trim;
 
         writerRoutine = Routine {
             var timeoutDuration = 0.5; // Set a response timeout of 500ms (adjust as needed)
