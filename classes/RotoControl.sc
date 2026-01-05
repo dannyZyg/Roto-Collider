@@ -74,8 +74,8 @@ RotoControl {
             },
         ]);
 
-        this.logger = RotoLogger.new();
-        this.serialHandler = SerialHandler.new(portString, this.logger);
+        this.logger = RotoLogger.getInstance();
+        this.serialHandler = SerialHandler.new(portString);
         this.serialHandler.start();
 
         ^this;

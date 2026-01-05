@@ -6,6 +6,7 @@ RotoKnob {
     var <>param, <>nrpnAddress, <>minValue, <>maxValue;
     var <>name, <>colour, <>hapticMode;
     var <>indentPosition1, <>indentPosition2, <>hapticStepNames;
+    var <>logger;
 
     // *new method with explicit arguments and default values
     *new {
@@ -47,6 +48,8 @@ RotoKnob {
 
     // init method remains the same, expecting an Event
     init { |args|
+        logger = RotoLogger.getInstance();
+
         // Ensure args is an Event (this line is still useful as a safeguard
         // if init is ever called directly with something other than an Event)
         args = args.asEvent;
@@ -68,86 +71,86 @@ RotoKnob {
 
         // Validation
         if ((setup < 0) or: (setup > 63)) {
-            Error("RotoKnob.new: setup must be between 0 and 63 (inclusive).").throw;
+            this.logger.logError("RotoKnob.new: setup must be between 0 and 63 (inclusive).");
         };
 
         if ((control < 0) or: (control > 31)) {
-            Error("RotoKnob.new: control must be between 0 and 31 (inclusive).").throw;
+            this.logger.logError("RotoKnob.new: control must be between 0 and 31 (inclusive).");
         };
 
         if ((channel) < 1 or: (channel > 10)) {
-            Error("RotoKnob.new: channel must be between 1 and 10 (inclusive).").throw;
+            this.logger.logError("RotoKnob.new: channel must be between 1 and 10 (inclusive).");
         };
 
         if ((controlMode < ControlMode.cc7Bit) or: (controlMode > ControlMode.nrpn14Bit)) {
-            Error("RotoKnob.new: ControlMode must be between 0 and 3 (inclusive) - see ControlMode class").throw;
+            this.logger.logError("RotoKnob.new: ControlMode must be between 0 and 3 (inclusive) - see ControlMode class");
         };
 
         if ((ControlMode.isCC(controlMode)) and: (nrpnAddress != 0)) {
-            Error("RotoKnob.new: If controlMode is cc7Bit or cc14Bit, nrpnAddress must be 0.").throw;
+            this.logger.logError("RotoKnob.new: If controlMode is cc7Bit or cc14Bit, nrpnAddress must be 0.");
         };
 
         if (ControlMode.is7Bit(controlMode)) {
             if ((minValue < 0) or: (minValue > max7Bit)) {
-                Error("RotoKnob.new: minValue must be between 0 and " ++ max7Bit ++ " (inclusive).").throw;
+                this.logger.logError("RotoKnob.new: minValue must be between 0 and " ++ max7Bit ++ " (inclusive).");
             };
 
             if ((maxValue < 0) or: (maxValue > max7Bit)) {
-                Error("RotoKnob.new: maxValue must be between 0 and " ++ max7Bit ++ " (inclusive).").throw;
+                this.logger.logError("RotoKnob.new: maxValue must be between 0 and " ++ max7Bit ++ " (inclusive).");
             };
         };
 
         if (ControlMode.is14Bit(controlMode)) {
             if ((minValue < 0) or: (minValue > max14Bit)) {
-                Error("RotoKnob.new: minValue must be between 0 and " ++ max14Bit ++ " (inclusive).").throw;
+                this.logger.logError("RotoKnob.new: minValue must be between 0 and " ++ max14Bit ++ " (inclusive).");
             };
 
             if ((maxValue < 0) or: (maxValue > max14Bit)) {
-                Error("RotoKnob.new: maxValue must be between 0 and " ++ max14Bit ++ " (inclusive).").throw;
+                this.logger.logError("RotoKnob.new: maxValue must be between 0 and " ++ max14Bit ++ " (inclusive).");
             };
         };
 
 
         if (hapticMode != HapticMode.knob300) {
             if ((indentPosition1 != 255) or: (indentPosition2 != 255)) {
-                Error("RotoKnob.new: Do not provide indent position values for HapticModes other than HapticMode.knob300").throw;
+                this.logger.logError("RotoKnob.new: Do not provide indent position values for HapticModes other than HapticMode.knob300");
             };
         };
 
         if (hapticMode == HapticMode.knob300) {
             if ((indentPosition1 != 255) and: ((indentPosition1 < 0) or: (indentPosition1 > max7Bit))) {
-                Error("RotoKnob.new: indentPosition1 must be between 0 and 127 (inclusive)").throw;
+                this.logger.logError("RotoKnob.new: indentPosition1 must be between 0 and 127 (inclusive)");
             };
             if ((indentPosition2 != 255) and: ((indentPosition2 < 0) or: (indentPosition2 > max7Bit))) {
-                Error("RotoKnob.new: indentPosition2 must be between 0 and 127 (inclusive)").throw;
+                this.logger.logError("RotoKnob.new: indentPosition2 must be between 0 and 127 (inclusive)");
             };
         };
 
         if ((hapticStepNames != []) and: (hapticMode != HapticMode.knobNStep)) {
-            Error("RotoKnob.new: Haptic step names can only be provided for HapticMode.knobNStep").throw;
+            this.logger.logError("RotoKnob.new: Haptic step names can only be provided for HapticMode.knobNStep [" ++ HapticMode.knobNStep ++ "]");
         };
 
         if ((hapticMode < HapticMode.knob300) or: (hapticMode > HapticMode.knob300CentreIndent)) {
-            Error("RotoKnob.new: HapticMode must be between 0 and 2 (inclusive) - see HapticMode class").throw;
+            this.logger.logError("RotoKnob.new: HapticMode must be between 0 and 2 (inclusive) - see HapticMode class");
         };
 
         if (hapticMode == HapticMode.knobNStep) {
             if (hapticStepNames.size < 2) {
-                Error("RotoKnob.new: You must provide at least 2 haptic step names for HapticMode.knobNStep").throw;
+                this.logger.logError("RotoKnob.new: You must provide at least 2 haptic step names for HapticMode.knobNStep [" ++ HapticMode.knobNStep ++ "]");
             };
             if (hapticStepNames.size > 10) {
-                Error("RotoKnob.new: You must provide no more than 10 haptic step names for HapticMode.knobNStep").throw;
+                this.logger.logError("RotoKnob.new: You must provide no more than 10 haptic step names for HapticMode.knobNStep [" ++ HapticMode.knobNStep ++ "]");
             };
 
             hapticStepNames.do { |name, i|
                 if (name.isKindOf(String).not) {
-                    Error("RotoKnob.new: All hapticStepNames must be strings (element at control " ++ i.asString ++ " is not a string).").throw;
+                    this.logger.logError("RotoKnob.new: All hapticStepNames must be strings (element at control " ++ i.asString ++ " is not a string).");
                 };
             };
         };
 
         if ((colour < 0) or: (colour > 82)) {
-            Error("colour must be between 0 and 82").throw;
+            this.logger.logError("colour must be between 0 and 82");
         };
 
         ^this;
@@ -159,12 +162,12 @@ RotoKnob {
         // Ensure the input is an integer and within a reasonable range if desired
         // For 16-bit values, the range is 0 to 65535 (2^16 - 1)
         if (value.isKindOf(Integer).not) {
-            Error("Input must be an Integer.").throw;
+            this.logger.logError("Input must be an Integer.");
         };
         if (value < 0 or: value > 65535) {
             // You might want to clamp or throw a different error depending on your needs
             // For this example, we'll throw an error for out-of-range values
-            Error("Value must be between 0 and 65535 for 16-bit MSB/LSB extraction.").throw;
+            this.logger.logError("Value must be between 0 and 65535 for 16-bit MSB/LSB extraction.");
         };
 
         // Calculate MSB (Most Significant Byte)

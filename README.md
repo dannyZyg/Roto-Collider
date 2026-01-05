@@ -31,6 +31,9 @@ Ensure your Roto-Control device is connected and the serial port is accessible b
 ## Usage
 
 ### Basic Setup
+
+*Before using, please backup any current configurations you don't want to lose from within the ROTO-SETUP app*
+
 ```supercollider
 // Find the desired serial port
 Serial.ListDevices;

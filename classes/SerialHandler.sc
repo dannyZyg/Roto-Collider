@@ -9,12 +9,12 @@ SerialHandler {
     var <>timeoutTime;
     var <>logger;
 
-    *new { |portString, rotoLogger|
-        ^super.new.init(portString, rotoLogger);
+    *new { |portString|
+        ^super.new.init(portString);
     }
 
-    init { |portString, rotoLogger|
-        logger = rotoLogger;
+    init { |portString|
+        logger = RotoLogger.getInstance();
         activeCommand = nil;
         timeoutTime = 0;
 
