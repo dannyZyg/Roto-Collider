@@ -158,4 +158,14 @@ RotoControl {
         this.serialHandler.write(command);
         this.endConfigUpdate();
     }
+
+    setControls {|knobs|
+       if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) } ) {
+          this.logger.logError("Argument knobs must be an Array of RotoKnob");
+       };
+
+       knobs.do({|knob|
+           this.setControlKnobConfig(knob);
+       });
+    }
 }
