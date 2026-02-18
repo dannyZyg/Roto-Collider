@@ -72,6 +72,14 @@ RotoControl {
                     responseDecoder: GenericResponseDecoder(),
                 )
             },
+            'SET_SWITCH_CONTROL_CONFIG' -> {
+                RotoCommand.new(
+                    name: "SET SWITCH CONTROL CONFIG",
+                    code: "3.8",
+                    message: nil,
+                    responseDecoder: GenericResponseDecoder(),
+                )
+            },
         ]);
 
         this.logger = RotoLogger.getInstance();
@@ -159,13 +167,39 @@ RotoControl {
         this.endConfigUpdate();
     }
 
-    setControls {|knobs|
-       if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) } ) {
-          this.logger.logError("Argument knobs must be an Array of RotoKnob");
+    setControlSwitchConfig { |rotoSwitch|
+        var command = this.commands.at('SET_SWITCH_CONTROL_CONFIG').value;
+
+        if (rotoSwitch.class != RotoSwitch) {
+            Error("Argument must be a RotoSwitch instance").throw;
+        };
+
+        command.message = rotoSwitch.createMessage();
+
+        this.startConfigUpdate();
+        this.serialHandler.write(command);
+        this.endConfigUpdate();
+    }
+
+    setControls {|knobs, switches|
+       if (knobs.notNil) {
+           if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) } ) {
+               this.logger.logError("Argument knobs must be an Array of RotoKnob");
+           };
+       };
+
+       if (switches.notNil) {
+           if (switches.isKindOf(Array).not or: { switches.every(_.isKindOf(RotoSwitch).not) } ) {
+               this.logger.logError("Argument switches must be an Array of RotoSwitch");
+           };
        };
 
        knobs.do({|knob|
            this.setControlKnobConfig(knob);
+       });
+
+       switches.do({|switch|
+           this.setControlSwitchConfig(switch);
        });
     }
 }
