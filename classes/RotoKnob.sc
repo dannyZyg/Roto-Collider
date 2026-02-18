@@ -64,7 +64,7 @@ RotoKnob {
         maxValue         = args.at(\maxValue)         ?? max7Bit;
         name             = args.at(\name)             ?? "";
         colour           = args.at(\colour)           ?? 0;
-        hapticMode       = args.at(\hapticMode)       ?? HapticMode.knob300;
+        hapticMode       = args.at(\hapticMode)       ?? RotoKnobHapticMode.knob300;
         indentPosition1  = args.at(\indentPosition1)  ?? 255;
         indentPosition2  = args.at(\indentPosition2)  ?? 255;
         hapticStepNames  = args.at(\hapticStepNames)  ?? [];
@@ -111,13 +111,13 @@ RotoKnob {
         };
 
 
-        if (hapticMode != HapticMode.knob300) {
+        if (hapticMode != RotoKnobHapticMode.knob300) {
             if ((indentPosition1 != 255) or: (indentPosition2 != 255)) {
-                this.logger.logError("RotoKnob.new: Do not provide indent position values for HapticModes other than HapticMode.knob300");
+                this.logger.logError("RotoKnob.new: Do not provide indent position values for RotoKnobHapticModes other than RotoKnobHapticMode.knob300");
             };
         };
 
-        if (hapticMode == HapticMode.knob300) {
+        if (hapticMode == RotoKnobHapticMode.knob300) {
             if ((indentPosition1 != 255) and: ((indentPosition1 < 0) or: (indentPosition1 > max7Bit))) {
                 this.logger.logError("RotoKnob.new: indentPosition1 must be between 0 and 127 (inclusive)");
             };
@@ -126,20 +126,20 @@ RotoKnob {
             };
         };
 
-        if ((hapticStepNames != []) and: (hapticMode != HapticMode.knobNStep)) {
-            this.logger.logError("RotoKnob.new: Haptic step names can only be provided for HapticMode.knobNStep [" ++ HapticMode.knobNStep ++ "]");
+        if ((hapticStepNames != []) and: (hapticMode != RotoKnobHapticMode.knobNStep)) {
+            this.logger.logError("RotoKnob.new: Haptic step names can only be provided for RotoKnobHapticMode.knobNStep [" ++ RotoKnobHapticMode.knobNStep ++ "]");
         };
 
-        if ((hapticMode < HapticMode.knob300) or: (hapticMode > HapticMode.knob300CentreIndent)) {
-            this.logger.logError("RotoKnob.new: HapticMode must be between 0 and 2 (inclusive) - see HapticMode class");
+        if ((hapticMode < RotoKnobHapticMode.knob300) or: (hapticMode > RotoKnobHapticMode.knob300CentreIndent)) {
+            this.logger.logError("RotoKnob.new: RotoKnobHapticMode must be between 0 and 2 (inclusive) - see RotoKnobHapticMode class");
         };
 
-        if (hapticMode == HapticMode.knobNStep) {
+        if (hapticMode == RotoKnobHapticMode.knobNStep) {
             if (hapticStepNames.size < 2) {
-                this.logger.logError("RotoKnob.new: You must provide at least 2 haptic step names for HapticMode.knobNStep [" ++ HapticMode.knobNStep ++ "]");
+                this.logger.logError("RotoKnob.new: You must provide at least 2 haptic step names for RotoKnobHapticMode.knobNStep [" ++ RotoKnobHapticMode.knobNStep ++ "]");
             };
             if (hapticStepNames.size > 10) {
-                this.logger.logError("RotoKnob.new: You must provide no more than 10 haptic step names for HapticMode.knobNStep [" ++ HapticMode.knobNStep ++ "]");
+                this.logger.logError("RotoKnob.new: You must provide no more than 10 haptic step names for RotoKnobHapticMode.knobNStep [" ++ RotoKnobHapticMode.knobNStep ++ "]");
             };
 
             hapticStepNames.do { |name, i|
@@ -240,7 +240,7 @@ RotoKnob {
         ip2 = this.indentPosition2;
 
         hs = this.hapticStepNames.size;
-        sn = if (this.hapticMode == HapticMode.knobNStep) { this.hapticStepNamesToBytes() } { [] };
+        sn = if (this.hapticMode == RotoKnobHapticMode.knobNStep) { this.hapticStepNamesToBytes() } { [] };
 
         // Combine all the elements, both lists and individual values can be joined
         message = start ++ cl ++ [si, ci, cm, cc, cp] ++ na ++ mn ++ mx ++ cn ++ [cs, hm, ip1, ip2, hs] ++ sn;

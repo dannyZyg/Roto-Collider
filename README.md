@@ -22,11 +22,12 @@ Ensure your Roto-Control device is connected and the serial port is accessible b
 ## Features
 
 - **Device Querying**: Retrieve firmware version and current mode.
-- **Mode Switching**: Set device modes (MIDI, PLUGIN, MIX) and page indices.
 - **Knob Configuration**: Configure MIDI knobs with modes (CC/NRPN, 7/14-bit), channels, parameters, value ranges, names (up to 13 characters), color schemes (83 available), and haptic feedback (300-degree rotation, N-step with names, center indents).
 - **Batch Configuration**: Apply multiple knob settings at once.
 - **Asynchronous Communication**: Serial I/O with timeouts, logging, and error handling.
 - **Color Palette Viewer**: Use `RotoControl.showColours` to browse and identify color schemes.
+
+So far only the MIDI configuration mode has been implemented.
 
 ## Usage
 
@@ -69,7 +70,7 @@ knob = RotoKnob.new(
     maxValue: 127,
     name: "Volume",
     colour: 0,         // Color scheme (0-82)
-    hapticMode: HapticMode.knob300
+    hapticMode: RotoKnobHapticMode.knob300
 );
 
 // Apply to device
