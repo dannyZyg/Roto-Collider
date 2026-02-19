@@ -4,6 +4,7 @@ RotoControl {
     var <>logger;
     var <>commands;
     var <>serialHandler;
+    var <>midiHandler;
 
     info {
         ("Supported ROTO-CONTROL Firmware Version: " ++ supportedFirmwareVersion).postln;
@@ -85,6 +86,9 @@ RotoControl {
         this.logger = RotoLogger.getInstance();
         this.serialHandler = SerialHandler.new(port);
         this.serialHandler.start();
+
+        this.midiHandler = RotoMIDIHandler.new();
+        this.midiHandler.listen();
 
         ^this;
     }
