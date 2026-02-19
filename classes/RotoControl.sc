@@ -10,11 +10,11 @@ RotoControl {
         ("Serial API Version " ++ serialAPIVersion).postln;
     }
 
-    *new { |portString|
-        ^super.new.init(portString);
+    *new { |port|
+        ^super.new.init(port);
     }
 
-    init { |portString|
+    init { |port|
         this.commands = Dictionary.with(*[
             'GET_FIRMWARE_VERSION' -> {
                 RotoCommand.new(
@@ -83,7 +83,7 @@ RotoControl {
         ]);
 
         this.logger = RotoLogger.getInstance();
-        this.serialHandler = SerialHandler.new(portString);
+        this.serialHandler = SerialHandler.new(port);
         this.serialHandler.start();
 
         ^this;

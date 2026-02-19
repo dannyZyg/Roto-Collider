@@ -53,7 +53,7 @@ GenericResponseDecoder {
         ^state;
     }
 
-    parseByte { |byte|
+    parseAdditionalByte { |byte|
       // No-op - to override if command expects additional bytes in the response
     }
 }

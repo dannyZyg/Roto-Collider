@@ -9,22 +9,22 @@ SerialHandler {
     var <>timeoutTime;
     var <>logger;
 
-    *new { |portString|
-        ^super.new.init(portString);
+    *new { |port|
+        ^super.new.init(port);
     }
 
-    init { |portString|
+    init { |port|
         logger = RotoLogger.getInstance();
         activeCommand = nil;
         timeoutTime = 0;
 
         writeQueue = List.new;
 
-        if (portString.isNil or: {SerialPort.devices().includesEqual(portString.trim).not}) {
+        if (port.isNil or: {SerialPort.devices().includesEqual(port).not}) {
             this.logger.logError("You must provide a valid port. Select from: " ++ SerialPort.devices);
         };
 
-        port = portString.trim;
+        this.port = port;
 
         writerRoutine = Routine {
             var timeoutDuration = 0.5; // Set a response timeout of 500ms (adjust as needed)
@@ -121,7 +121,7 @@ SerialHandler {
     flush {
         this.logger.logDebug("Flush serial buffer");
         // Drop all received bytes on the floor
-        if (serialPort.notNil && serialPort.isOpen) {
+        if (serialPort.notNil and: { serialPort.isOpen }) {
             while { serialPort.next.notNil } { };
         };
     }
@@ -138,15 +138,13 @@ SerialHandler {
         // Verify if the port opened successfully
         if (this.serialPort.isOpen) {
             this.logger.logInfo("Serial port opened successfully: " ++ this.port);
+            this.serialPort.doneAction = { this.logger.logInfo("RotoControl serial port got closed.") };
             this.writerRoutine.play(SystemClock);
             this.readerRoutine.play(SystemClock);
         } {
             this.logger.logError("Failed to open serial port! Check name, permissions, or if it's in use.");
             this.serialPort = nil;
         };
-
-        // Set a doneAction for when the port closes
-        this.serialPort.doneAction = { this.logger.logInfo("RotoControl serial port got closed.")};
     }
 
     stop {
@@ -154,11 +152,11 @@ SerialHandler {
             serialPort.close;
             serialPort = nil;
         };
-        if (writerRoutine.notNil && writerRoutine.isPlaying) {
+        if (writerRoutine.notNil and: { writerRoutine.isPlaying }) {
             writerRoutine.stop;
             this.logger.logDebug("RotoControl Writer Routine stopped.");
         };
-        if (readerRoutine.notNil && readerRoutine.isPlaying) {
+        if (readerRoutine.notNil and: { readerRoutine.isPlaying }) {
             readerRoutine.stop;
             this.logger.logDebug("RotoControl Reader Routine stopped.");
         };
@@ -173,7 +171,7 @@ SerialHandler {
             this.logger.logError("Command message is not set");
         };
 
-        if (serialPort.notNil && serialPort.isOpen) {
+        if (serialPort.notNil and: { serialPort.isOpen }) {
             this.logger.logDebug("Adding command to write queue: " ++ rotoCommand.name ++ " : " ++ rotoCommand.message);
             writeQueue.add(rotoCommand);
         } {
