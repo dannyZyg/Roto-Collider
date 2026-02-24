@@ -8,17 +8,30 @@ SerialHandler {
     var <>activeCommand;
     var <>timeoutTime;
     var <>logger;
+    var <>configUpdateDelay;
+    var <>postCommandDelayUntil;  // SystemClock.beats deadline: writer idles until this passes
+    var <>notificationDecoder;
+    var <>inNotification;  // nil = awaiting first byte, true = in notification frame, false = in response frame
 
-    *new { |port|
-        ^super.new.init(port);
+    *new { |port, configUpdateDelay = 0|
+        ^super.new.init(port, configUpdateDelay);
     }
 
-    init { |port|
+    init { |port, aConfigUpdateDelay|
         logger = RotoLogger.getInstance();
         activeCommand = nil;
         timeoutTime = 0;
+        postCommandDelayUntil = 0;
+        configUpdateDelay = aConfigUpdateDelay;
 
         writeQueue = List.new;
+        inNotification = nil;
+        notificationDecoder = NotificationDecoder.new({ |type, subType, payload|
+            this.logger.logWarn(
+                "Notification received but no handler registered. Type: 0x"
+                ++ type.asHexString(2) ++ " SubType: 0x" ++ subType.asHexString(2)
+            );
+        });
 
         if (port.isNil or: {SerialPort.devices().includesEqual(port).not}) {
             this.logger.logError("You must provide a valid port. Select from: " ++ SerialPort.devices);
@@ -27,31 +40,37 @@ SerialHandler {
         this.port = port;
 
         writerRoutine = Routine {
-            var timeoutDuration = 0.5; // Set a response timeout of 500ms (adjust as needed)
+            var timeoutDuration = 0.5; // Response timeout: 500ms
             var messageToSend;
 
             loop {
                 // 1. Check for Command Completion/Timeout
+                //
+                // Invariant: timeoutTime is only non-zero while we are actively awaiting
+                // a response (i.e. after putAll and before ACK/timeout).  It is 0 during
+                // the post-command idle window (postCommandDelayUntil) so the timeout
+                // branch below correctly does not fire during that period.
                 if (activeCommand.notNil and: { timeoutTime > 0 }) {
                     // We are waiting for a response; check if we've timed out
                     if (SystemClock.beats > timeoutTime) {
-                        this.logger.logDebug("TIMEOUT: No response received for command <" ++ activeCommand.name ++ ">.");
+                        this.logger.logErrorNonFatal("Command <" ++ activeCommand.name ++ "> TIMED OUT — giving up");
 
-                        // Critical: The decoder Routine is now stuck. Reset it and the command state.
-                        // activeCommand.responseDecoder.reset;
                         activeCommand = nil;
                         timeoutTime = 0;
+                        postCommandDelayUntil = 0; // Cancel any pending post-command idle
+                        inNotification = nil; // Reset frame state so next frame is routed correctly
                     };
                 };
 
                 // 2. Process the Write Queue
-                if (activeCommand.isNil and: {writeQueue.notEmpty}) {
+                //
+                // postCommandDelayUntil > 0 means we finished a START_CONFIG_UPDATE ACK
+                // and are giving the device time to prepare its session before we send the
+                // payload command.  activeCommand is nil during this window (clean state).
+                if (activeCommand.isNil and: {writeQueue.notEmpty} and: { SystemClock.beats >= postCommandDelayUntil }) {
 
                     // Get the message from the front of the queue
                     activeCommand = writeQueue.removeAt(0);
-
-                    // For now, flush the buffer of any old data before sending
-                    this.flush;
 
                     // Convert message List to Int8Array for SerialPort
                     messageToSend = Int8Array.newFrom(activeCommand.message);
@@ -78,14 +97,20 @@ SerialHandler {
 
         readerRoutine = Routine {
             loop {
-                var byte = serialPort.next; // next is non-blocking (returns nil if empty)
-
-                if (byte.notNil) {
-                    // Pass the byte to the active response decoder
-                    this.logger.logDebug("Received byte: " ++ byte);
-                    this.handleIncomingByte(byte);
+                // Guard against serialPort being nil (before start or after stop)
+                if (serialPort.notNil and: { serialPort.isOpen }) {
+                    // Drain all bytes available this cycle rather than one per poll.
+                    // At 115200 baud a byte arrives every ~87 µs; a single 5 ms poll
+                    // window can accumulate ~57 bytes (e.g. a 12-byte firmware-version
+                    // response takes 12 cycles = 60 ms if we only read one per tick).
+                    var byte = serialPort.next; // non-blocking; nil when buffer is empty
+                    while { byte.notNil } {
+                        this.logger.logDebug("Received byte: 0x" ++ byte.asHexString(2));
+                        this.handleIncomingByte(byte);
+                        byte = serialPort.next;
+                    };
                 };
-                0.005.yield; // Very short yield to poll frequently
+                0.005.yield; // Yield to keep the clock cooperative
             };
         };
 
@@ -95,8 +120,32 @@ SerialHandler {
     handleIncomingByte { |byte|
         var responseState;
 
+        // --- Frame routing ---
+        // On the first byte of a new frame, decide which path to take:
+        //   0x5A (90)  → unsolicited notification FROM ROTO
+        //   0xA5 (165) → response to an outgoing command
+        if (inNotification.isNil) {
+            if (byte == 90) {
+                inNotification = true;
+                notificationDecoder.reset;
+            } {
+                inNotification = false;
+            };
+        };
+
+        // --- Notification path ---
+        if (inNotification == true) {
+            var result = notificationDecoder.next(byte);
+            if (result == \success or: { result == \failed }) {
+                inNotification = nil;
+            };
+            ^this;
+        };
+
+        // --- Response path ---
         if (activeCommand.isNil) {
-            this.logger.logDebug("WARNING: Received unsolicited byte (0x" ++ byte.asHexString ++ ")");
+            this.logger.logDebug("WARNING: Received unsolicited response byte (0x" ++ byte.asHexString(2) ++ ") with no active command");
+            inNotification = nil; // reset frame state so next frame can be routed correctly
             ^this;
         };
 
@@ -106,24 +155,19 @@ SerialHandler {
         // State machine logic for the response
         if (responseState == \success) {
             this.logger.logInfo("SUCCESS: Command <" ++ activeCommand.name ++ "> completed.");
-            activeCommand = nil; // Clear the active command
+            activeCommand = nil;
+            inNotification = nil;
         };
 
         if (responseState == \failed) {
-            this.logger.logError("Command <" ++ activeCommand.name ++ "> FAILED (Code: " ++ byte ++ ")");
-            activeCommand = nil; // Clear the active command
+            this.logger.logErrorNonFatal("Command <" ++ activeCommand.name ++ "> FAILED (Code: " ++ byte ++ ") — giving up");
+            inNotification = nil;
+            activeCommand = nil;
         };
-
-        // The 'waiting' state does nothing; it just means the decoder needs more bytes.
-        // It's up to the writerRoutine's timeout to stop it if it waits too long.
     }
 
-    flush {
-        this.logger.logDebug("Flush serial buffer");
-        // Drop all received bytes on the floor
-        if (serialPort.notNil and: { serialPort.isOpen }) {
-            while { serialPort.next.notNil } { };
-        };
+    setNotificationAction { |action|
+        notificationDecoder = NotificationDecoder.new(action);
     }
 
     start {
