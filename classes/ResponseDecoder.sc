@@ -23,6 +23,7 @@ GenericResponseDecoder {
                 ("PROTOCOL ERROR: Expected 165, got: " ++ byte).postln;
                 state = \failed;
             };
+            ^state;
         };
 
         // 2. Check Response Code
@@ -34,23 +35,18 @@ GenericResponseDecoder {
                 ("FAILURE: Received Error Code: " ++ byte).postln;
                 state = \failed;
             };
-        };
-
-        // 3. Process Data Bytes
-        if (receivedBytes > 2 and: { receivedBytes <= numExpectedBytes }) {
-            this.parseAdditionalByte(byte);
-            // If this was the last expected byte, we are successful
-            if (receivedBytes == numExpectedBytes) { state = \success };
-        };
-
-        // 4. Check for Completion & Yield
-        // If state changed from \waiting, we yield the final result and stop
-        if (state != \waiting) {
-            // This is the final yield. The routine ends here.
             ^state;
         };
 
+        // 3. Process Data Bytes
+        this.parseAdditionalByte(byte);
+        if (receivedBytes == numExpectedBytes) { state = \success };
+
         ^state;
+    }
+
+    reset {
+        this.init(numExpectedBytes);
     }
 
     parseAdditionalByte { |byte|
