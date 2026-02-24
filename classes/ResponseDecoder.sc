@@ -98,3 +98,84 @@ GetModeResponseDecoder : GenericResponseDecoder {
     }
 }
 
+// Decodes unsolicited notifications sent FROM ROTO (framed as 5A <type> <subType> <CL:2> [payload]).
+// Calls action.(type, subType, payload) when a complete frame has been received.
+NotificationDecoder {
+    var <>state;
+    var <>receivedBytes;
+    var <>notifType;
+    var <>notifSubType;
+    var <>payloadLength;
+    var <>payload;
+    var <>action;
+
+    *new { |action|
+        ^super.new.init(action);
+    }
+
+    init { |anAction|
+        action = anAction;
+        this.reset;
+    }
+
+    reset {
+        state = \waiting;
+        receivedBytes = 0;
+        notifType = nil;
+        notifSubType = nil;
+        payloadLength = 0;
+        payload = List.new;
+    }
+
+    next { |byte|
+        receivedBytes = receivedBytes + 1;
+
+        // Byte 1: start byte — must be 0x5A (90)
+        if (receivedBytes == 1) {
+            if (byte != 90) {
+                ("NOTIFICATION ERROR: Expected 0x5A, got: 0x" ++ byte.asHexString(2)).postln;
+                state = \failed;
+            };
+            ^state;
+        };
+
+        // Byte 2: command type
+        if (receivedBytes == 2) {
+            notifType = byte;
+            ^state;
+        };
+
+        // Byte 3: command sub-type
+        if (receivedBytes == 3) {
+            notifSubType = byte;
+            ^state;
+        };
+
+        // Byte 4: payload length MSB
+        if (receivedBytes == 4) {
+            payloadLength = byte << 8;
+            ^state;
+        };
+
+        // Byte 5: payload length LSB
+        if (receivedBytes == 5) {
+            payloadLength = payloadLength | byte;
+            // Zero-length payload — frame is already complete
+            if (payloadLength == 0) {
+                state = \success;
+                action.(notifType, notifSubType, payload);
+            };
+            ^state;
+        };
+
+        // Bytes 6+: payload
+        payload.add(byte);
+        if (receivedBytes == (5 + payloadLength)) {
+            state = \success;
+            action.(notifType, notifSubType, payload);
+        };
+
+        ^state;
+    }
+}
+
