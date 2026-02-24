@@ -1,6 +1,6 @@
 RotoLogger {
     classvar <>instance;
-    classvar <>currentLevel = \warn;
+    classvar <>currentLevel = \info;
     classvar levels;
 
     *initClass {
@@ -45,5 +45,9 @@ RotoLogger {
 
     logError { |message|
         Error(message).throw;
+    }
+
+    logErrorNonFatal { |message|
+        Post << this.formatMessage(\error, message) << Char.nl;
     }
 }
