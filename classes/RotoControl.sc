@@ -1,6 +1,7 @@
 RotoControl {
     const <supportedFirmwareVersion = '2.1.0';
     const <serialAPIVersion = '1.3';
+    const <configUpdateDelay = 0.2; // Seconds to wait after START CONFIG UPDATE before sending payload
     var <>logger;
     var <>commands;
     var <>serialHandler;
@@ -84,7 +85,10 @@ RotoControl {
         ]);
 
         this.logger = RotoLogger.getInstance();
-        this.serialHandler = SerialHandler.new(port);
+        this.serialHandler = SerialHandler.new(port, configUpdateDelay);
+        this.serialHandler.setNotificationAction({ |type, subType, payload|
+            this.handleNotification(type, subType, payload);
+        });
         this.serialHandler.start();
 
         this.midiHandler = RotoMIDIHandler.new();
@@ -99,6 +103,71 @@ RotoControl {
 
     stop {
         this.serialHandler.stop();
+    }
+
+    handleNotification { |type, subType, payload|
+        // Type 01: GENERAL
+        if (type == 1) {
+            // 03: SET MODE — payload: [AM, PI]
+            if (subType == 3) {
+                var mode = payload[0];
+                var pageIndex = payload[1] / 8;
+                this.logger.logInfo(
+                    "NOTIFICATION — SET MODE: mode=" ++ RotoMode.getModeAsString(mode)
+                    ++ " page=" ++ pageIndex
+                );
+                ^this;
+            };
+        };
+
+        // Type 02: MIDI
+        if (type == 2) {
+            // 03: SET SETUP — payload: [SI]
+            if (subType == 3) {
+                this.logger.logInfo(
+                    "NOTIFICATION — SET SETUP: setupIndex=" ++ payload[0]
+                );
+                ^this;
+            };
+            // 0B: MIDI CONTROL LEARNED — payload: [SI, CT, CI]
+            if (subType == 11) {
+                var ctName = if (payload[1] == 0) { "KNOB" } { "SWITCH" };
+                this.logger.logInfo(
+                    "NOTIFICATION — MIDI CONTROL LEARNED: setupIndex=" ++ payload[0]
+                    ++ " controlType=" ++ ctName
+                    ++ " controlIndex=" ++ payload[2]
+                );
+                ^this;
+            };
+        };
+
+        // Type 03: PLUGIN
+        if (type == 3) {
+            // 05: SET PLUGIN — payload: PH:8
+            if (subType == 5) {
+                var hash = payload.collect({ |b| b.asHexString(2) }).join;
+                this.logger.logInfo(
+                    "NOTIFICATION — SET PLUGIN: hash=" ++ hash
+                );
+                ^this;
+            };
+            // 0E: PLUGIN CONTROL LEARNED — payload: [PH:8, CT, CI]
+            if (subType == 14) {
+                var hash = payload[0..7].collect({ |b| b.asHexString(2) }).join;
+                var ctName = if (payload[8] == 0) { "KNOB" } { "SWITCH" };
+                this.logger.logInfo(
+                    "NOTIFICATION — PLUGIN CONTROL LEARNED: hash=" ++ hash
+                    ++ " controlType=" ++ ctName
+                    ++ " controlIndex=" ++ payload[9]
+                );
+                ^this;
+            };
+        };
+
+        this.logger.logWarn(
+            "NOTIFICATION — Unknown: type=0x" ++ type.asHexString(2)
+            ++ " subType=0x" ++ subType.asHexString(2)
+        );
     }
 
     *showColours {
@@ -146,19 +215,23 @@ RotoControl {
     }
 
     setSetupName { |setupIndex, setupName|
+        var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
         var command = this.commands.at('SET_SETUP_NAME').value;
+        var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
         var cl = [0, 14];
         var formattedName = setupName.toNullTerminatedASCIIArray();
 
         command.message = [90, 2, 4] ++ cl ++ [setupIndex] ++ formattedName;
 
-        this.startConfigUpdate();
+        //this.serialHandler.write(startCmd);
         this.serialHandler.write(command);
-        this.endConfigUpdate();
+        //this.serialHandler.write(endCmd);
     }
 
     setControlKnobConfig { |rotoKnob|
+        var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
         var command = this.commands.at('SET_KNOB_CONTROL_CONFIG').value;
+        var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
 
         if (rotoKnob.class != RotoKnob) {
             Error("Argument must be a RotoKnob instance").throw;
@@ -166,13 +239,15 @@ RotoControl {
 
         command.message = rotoKnob.createMessage();
 
-        this.startConfigUpdate();
+        this.serialHandler.write(startCmd);
         this.serialHandler.write(command);
-        this.endConfigUpdate();
+        this.serialHandler.write(endCmd);
     }
 
     setControlSwitchConfig { |rotoSwitch|
+        var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
         var command = this.commands.at('SET_SWITCH_CONTROL_CONFIG').value;
+        var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
 
         if (rotoSwitch.class != RotoSwitch) {
             Error("Argument must be a RotoSwitch instance").throw;
@@ -180,9 +255,9 @@ RotoControl {
 
         command.message = rotoSwitch.createMessage();
 
-        this.startConfigUpdate();
+        this.serialHandler.write(startCmd);
         this.serialHandler.write(command);
-        this.endConfigUpdate();
+        this.serialHandler.write(endCmd);
     }
 
     setControls {|knobs, switches|
