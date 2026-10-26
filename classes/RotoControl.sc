@@ -448,13 +448,13 @@ RotoControl {
 
   setControls {|knobs, switches|
     if (knobs.notNil) {
-      if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) }) {
+      if (knobs.isKindOf(Array).not or: { knobs.any(_.isKindOf(RotoKnob).not) }) {
         this.logger.logError("Argument knobs must be an Array of RotoKnob");
       };
     };
 
     if (switches.notNil) {
-      if (switches.isKindOf(Array).not or: { switches.every(_.isKindOf(RotoSwitch).not) }) {
+      if (switches.isKindOf(Array).not or: { switches.any(_.isKindOf(RotoSwitch).not) }) {
         this.logger.logError("Argument switches must be an Array of RotoSwitch");
       };
     };
@@ -466,6 +466,33 @@ RotoControl {
     switches.do({|switch|
       this.setControlSwitchConfig(switch);
     });
+  }
+
+  // Sends a RotoBank's control configs, and its setup name if it has one.
+  // Doesn't switch to the bank's setup, see setSetup
+  setBank { |bank|
+    if (bank.isKindOf(RotoBank).not) {
+      this.logger.logError("Argument bank must be a RotoBank");
+    };
+
+    this.setControls(bank.knobs, bank.switches);
+    if (bank.name.notNil) { this.setSetupName(bank.setup, bank.name.asString) };
+  }
+
+  setBanks { |banks|
+    var setups;
+
+    if (banks.isKindOf(Array).not or: { banks.any(_.isKindOf(RotoBank).not) }) {
+      this.logger.logError("Argument banks must be an Array of RotoBank");
+    };
+
+    // Banks on the same setup would overwrite each other's controls
+    setups = banks.collect(_.setup);
+    if (setups.asSet.size != setups.size) {
+      this.logger.logError("setBanks: each bank must use a different setup");
+    };
+
+    banks.do { |bank| this.setBank(bank) };
   }
 
   clearMidiSetup {|setupIndex|

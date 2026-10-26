@@ -1,0 +1,320 @@
+// A set of ControlSpecs mapped onto the knobs and switches of one ROTO setup.
+// The same spec lists generate the RotoKnob/RotoSwitch configs and map incoming CC values.
+//
+// knobs and switches are Arrays of key -> entry, in control order (control index 0, 1, 2...).
+// Keys must be unique across both.
+//
+// Knob entry: anything that responds to asSpec (ControlSpec, Symbol, [min, max, warp...]), or
+// an Event with optional keys: spec, name, colour, hapticMode, steps
+//
+// Switch entry: \push, \toggle, a spec (-> \toggle, with steps if the spec is stepped), or
+// an Event with optional keys: hapticMode, spec, name, colour, ledOnColour, ledOffColour, steps
+// The default switch spec is 0 or 1.
+//
+// defaults is an Event of colour, ledOnColour and/or ledOffColour applied to every control,
+// overridden by an entry's own Event. ledOnColour/ledOffColour only affect switches.
+//
+// channel defaults to (setup % 16) + 1, so banks on different setups don't receive each other's CCs.
+// Setups 16 apart (e.g. 0 and 16) share a channel: pass channel explicitly if both are in use.
+//
+// name is the setup name shown on the device (up to 12 characters), set by RotoControl.setBank if given.
+//
+// ~bank = RotoBank(setup: 0, name: "MY SKETCH", defaults: (colour: 5, ledOnColour: 14),
+//   knobs: [
+//     \cutoff -> \freq,
+//     \res    -> [0, 1],
+//     \wave   -> ControlSpec(0, 3, step: 1),      // -> \step, 4 steps named "0".."3"
+//     \pan    -> (spec: \pan, colour: 22),        // bipolar -> \centerIndent
+//   ],
+//   switches: [
+//     \trig   -> \push,
+//     \mute   -> (hapticMode: \toggle, ledOnColour: 14),
+//     \octave -> [-1, 1, \lin, 1],                 // -> \toggle cycling "-1", "0", "1"
+//   ]
+// );
+// ~bank[\trig].action = { |value| if (value > 0) { Synth(\kick) } };
+// ~rotoControl.setBank(~bank);
+// ~bank.listen(~rotoMIDIHandler);
+RotoBank {
+  const maxControls = 32;
+  const defaultKeys = #[\colour, \ledOnColour, \ledOffColour];
+
+  var <setup, <name, <channel, <ccOffset, <switchCcOffset, <defaults;
+  var <knobParams, <switchParams;
+  var lookup;
+  var <handler;
+
+  // Switch CCs default to the 32 after the knob CCs so the two never collide
+  *new { |setup = 0, name, channel, knobs, switches, ccOffset = 0, switchCcOffset, defaults|
+    ^super.new.init(
+      setup,
+      name,
+      channel ?? { (setup % 16) + 1 },
+      knobs,
+      switches,
+      ccOffset,
+      switchCcOffset ?? { ccOffset + maxControls },
+      defaults
+    );
+  }
+
+  init { |argSetup, argName, argChannel, argKnobs, argSwitches, argCcOffset, argSwitchCcOffset, argDefaults|
+    setup = argSetup;
+    name = argName;
+    channel = argChannel;
+    ccOffset = argCcOffset;
+    switchCcOffset = argSwitchCcOffset;
+    defaults = argDefaults ?? ();
+
+    defaults.keysDo { |key|
+      if (defaultKeys.includes(key).not) {
+        Error("RotoBank: defaults only supports %, got %".format(defaultKeys, key)).throw;
+      };
+    };
+
+    argKnobs = argKnobs ?? [];
+    argSwitches = argSwitches ?? [];
+    this.validateControls(argKnobs, ccOffset, "knobs");
+    this.validateControls(argSwitches, switchCcOffset, "switches");
+
+    knobParams = argKnobs.collect { |assoc, i| this.makeKnobParam(assoc.key, assoc.value, i) };
+    switchParams = argSwitches.collect { |assoc, i| this.makeSwitchParam(assoc.key, assoc.value, i) };
+
+    lookup = IdentityDictionary.new;
+    this.params.do { |param|
+      if (lookup[param.key].notNil) { Error("RotoBank: duplicate key %".format(param.key)).throw };
+      lookup[param.key] = param;
+    };
+
+    if ((knobParams.collect(_.cc).asSet & switchParams.collect(_.cc).asSet).notEmpty) {
+      Error("RotoBank: knob and switch CCs overlap, check ccOffset and switchCcOffset").throw;
+    };
+  }
+
+  validateControls { |controls, offset, label|
+    if (controls.size > maxControls) {
+      Error("RotoBank: at most % % per setup".format(maxControls, label)).throw;
+    };
+    if (offset + controls.size > 128) {
+      Error("RotoBank: CCs for % would exceed 127, check the offset".format(label)).throw;
+    };
+  }
+
+  // Event entries pass through, anything else is wrapped as (spec: entry). Bank defaults fill the gaps.
+  optionsFor { |entry|
+    ^this.withDefaults(if (entry.isKindOf(Event)) { entry } { (spec: entry) });
+  }
+
+  withDefaults { |opts|
+    ^defaults.copy.putAll(opts);
+  }
+
+  makeKnobParam { |key, entry, index|
+    var opts = this.optionsFor(entry);
+    var spec = (opts[\spec] ?? key).asSpec;
+    var hapticMode, steps, knob;
+
+    this.validateSpec(key, spec);
+
+    hapticMode = opts[\hapticMode] ?? { this.knobHapticModeFor(spec) };
+    steps = if (hapticMode == \step) { opts[\steps] ?? { this.stepNamesFor(spec) } } { [] };
+
+    knob = RotoKnob(
+      setup: setup,
+      control: index,
+      controlMode: \cc7,
+      channel: channel,
+      param: ccOffset + index,
+      name: (opts[\name] ?? key).asString,
+      colour: opts[\colour] ?? 0,
+      hapticMode: hapticMode,
+      steps: steps
+    );
+
+    ^RotoParam(key, spec, knob);
+  }
+
+  makeSwitchParam { |key, entry, index|
+    var opts, spec, hapticMode, steps, switch, numSteps;
+
+    // \push and \toggle are haptic modes, not spec names
+    opts = if ([\push, \toggle].includes(entry)) {
+      this.withDefaults((hapticMode: entry))
+    } {
+      this.optionsFor(entry)
+    };
+    spec = (opts[\spec] ?? { ControlSpec(0, 1, step: 1) }).asSpec;
+
+    this.validateSpec(key, spec);
+
+    hapticMode = opts[\hapticMode] ?? \toggle;
+    numSteps = this.numStepsFor(spec);
+
+    // A toggle with more than 2 values cycles through named steps
+    steps = if ((hapticMode == \toggle) and: { numSteps.notNil and: { numSteps > 2 } }) {
+      opts[\steps] ?? { this.stepNamesFor(spec) }
+    } {
+      opts[\steps] ?? []
+    };
+
+    switch = RotoSwitch(
+      setup: setup,
+      control: index,
+      controlMode: \cc7,
+      channel: channel,
+      param: switchCcOffset + index,
+      name: (opts[\name] ?? key).asString,
+      colour: opts[\colour] ?? 0,
+      ledOnColour: opts[\ledOnColour] ?? 0,
+      ledOffColour: opts[\ledOffColour] ?? 0,
+      hapticMode: hapticMode,
+      steps: steps
+    );
+
+    ^RotoParam(key, spec, switch);
+  }
+
+  validateSpec { |key, spec|
+    if (spec.isNil) { Error("RotoBank: no spec found for %".format(key)).throw };
+
+    // Exponential mapping is undefined across or at 0, map returns nan
+    if (spec.warp.isKindOf(ExponentialWarp) and: { (spec.minval * spec.maxval) <= 0 }) {
+      Error(
+        "RotoBank: % has an \\exp spec from % to %, which can't include 0. "
+        "Use a non-zero range with the same sign, or a curve warp e.g. ControlSpec(0, 10, 4)"
+        .format(key, spec.minval, spec.maxval)
+      ).throw;
+    };
+  }
+
+  // Number of discrete values, or nil for a continuous spec
+  numStepsFor { |spec|
+    if (spec.step <= 0) { ^nil };
+    ^((spec.maxval - spec.minval).abs / spec.step).round.asInteger + 1;
+  }
+
+  knobHapticModeFor { |spec|
+    var numSteps = this.numStepsFor(spec);
+    if (numSteps.notNil and: { numSteps.inclusivelyBetween(2, 16) }) { ^\step };
+    if ((spec.minval != 0) and: { spec.minval == spec.maxval.neg }) { ^\centerIndent };
+    ^\knob;
+  }
+
+  stepNamesFor { |spec|
+    var numSteps = this.numStepsFor(spec);
+    ^numSteps.collect { |i|
+      var value = spec.map(i / (numSteps - 1));
+      if (value == value.round) { value.asInteger.asString } { value.asString };
+    };
+  }
+
+  at { |key| ^lookup[key] }
+
+  params { ^knobParams ++ switchParams }
+
+  keys { ^this.params.collect(_.key) }
+
+  knobs { ^knobParams.collect(_.config) }
+
+  switches { ^switchParams.collect(_.config) }
+
+  // Current mapped values, e.g. for posting or Event.use
+  values {
+    var event = ();
+    this.params.do { |param| event[param.key] = param.value };
+    ^event;
+  }
+
+  listen { |argHandler|
+    handler = argHandler;
+    this.params.do(_.listen(handler));
+  }
+
+  free {
+    this.params.do(_.free);
+    handler = nil;
+  }
+}
+
+// One spec on one knob or switch. Holds the last raw (0.0-1.0) value and a bus with the mapped value.
+// Pbind(\cutoff, param) and Synth(\x, [\cutoff, param]) both work directly.
+RotoParam {
+  var <key, <spec, <config; // config is a RotoKnob or RotoSwitch
+  var <raw; // last received 0.0-1.0 value, nil until the control is touched
+  var <bus; // mapped value, on Server.default
+  var <>action; // { |value, param| }, called with the mapped value on every change
+  var handler, handlerAction;
+
+  *new { |key, spec, config|
+    ^super.new.init(key, spec, config);
+  }
+
+  init { |argKey, argSpec, argConfig|
+    key = argKey;
+    spec = argSpec;
+    config = argConfig;
+    bus = Bus.control(Server.default, 1);
+    bus.set(this.value);
+  }
+
+  isKnob { ^config.isKindOf(RotoKnob) }
+
+  isSwitch { ^config.isKindOf(RotoSwitch) }
+
+  channel { ^config.channel }
+
+  cc { ^config.param }
+
+  // Mapped value; spec.default until the control is touched
+  value {
+    ^if (raw.isNil) { spec.default } { spec.map(raw) };
+  }
+
+  // The handler's unmapped 0.0-1.0 bus
+  rawBus { ^handler !? { handler.getBusForControl(this.channel, this.cc) } }
+
+  listen { |argHandler|
+    this.unlisten;
+    handler = argHandler;
+    raw = handler.getValueForControl(this.channel, this.cc) !? { |val| this.snap(val) };
+    handlerAction = { |val|
+      raw = this.snap(val);
+      bus.set(this.value);
+      action.value(this.value, this);
+    };
+    handler.addAction(this.channel, this.cc, handlerAction);
+    bus.set(this.value);
+  }
+
+  unlisten {
+    if (handler.notNil) {
+      handler.removeAction(this.channel, this.cc, handlerAction);
+      handler = nil;
+    };
+  }
+
+  // 7-bit CC has no exact centre: the centre indent sends 64, which is 64/127 not 0.5
+  snap { |val|
+    if ((config.hapticMode == \centerIndent) and: { (val * 127).round == 64 }) { ^0.5 };
+    ^val;
+  }
+
+  kr { ^bus.kr }
+
+  asMap { ^bus.asMap }
+
+  asControlInput { ^this.asMap }
+
+  asStream { ^Routine { loop { this.value.yield } } }
+
+  asPattern { ^Pfunc { this.value } }
+
+  free {
+    this.unlisten;
+    bus.free;
+  }
+
+  printOn { |stream|
+    stream << this.class.name << "(" << key << ": " << this.value << ")";
+  }
+}
