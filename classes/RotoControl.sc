@@ -103,6 +103,14 @@ RotoControl {
           responseDecoder: GenericResponseDecoder()
         )
       },
+      'CLEAR_MIDI_SETUP' -> {
+        RotoCommand.new(
+          name: "CLEAR MIDI SETUP",
+          code: "3.10",
+          message: nil,
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
     ]);
 
     this.logger = RotoLogger.getInstance();
@@ -325,5 +333,22 @@ RotoControl {
     switches.do({|switch|
       this.setControlSwitchConfig(switch);
     });
+  }
+
+  clearMidiSetup {|setupIndex|
+    var command = this.commands.at('CLEAR_MIDI_SETUP').value;
+    var indexMin = 0;
+    var indexMax = 63;
+    var message;
+    var cl = [0, 1];
+
+    if (setupIndex.isInteger.not or: {setupIndex < indexMin} or: {setupIndex > indexMax}) {
+      Error("setupIndex must be an integer between % and %.".format(indexMin, indexMax)).throw;
+    };
+
+    message = [90, 2, 10] ++ cl ++ [setupIndex];
+
+    command.message = message;
+    this.writeConfigUpdate(command);
   }
 }
