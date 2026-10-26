@@ -210,14 +210,30 @@ RotoControl {
     this.serialHandler.write(command);
   }
 
-  setMode { |mode, pageIndex|
+  setMode { |mode, pageIndex = 0|
     var command = this.commands.at('SET_MODE').value;
     var message;
     var cl = [0, 2];
     var pageMultiple = 8;
+    var maxPageIndex;
 
     if ((mode != 0) and: (mode != 1) and: (mode != 2)) {
       Error("mode must be a value of 0, 1 or 2!").throw;
+    };
+
+    // 8 controls per page: MIDI setups have 32 controls (CI 00-1F) = 4 pages,
+    // PLUGINs have 64 (CI 00-3F) = 8 pages. MIX pages depend on the DAW's track
+    // count, so only bound it so that PI (pageIndex * 8) fits in a byte.
+    maxPageIndex = case
+      { mode == RotoMode.midi } { 3 }
+      { mode == RotoMode.plugin } { 7 }
+      { (255 / pageMultiple).floor.asInteger };
+
+    if (pageIndex.isInteger.not or: { pageIndex < 0 } or: { pageIndex > maxPageIndex }) {
+      Error(
+        "pageIndex must be an integer between 0 and " ++ maxPageIndex
+          ++ " for " ++ RotoMode.getModeAsString(mode) ++ " mode"
+      ).throw;
     };
 
     message = [90, 1, 3] ++ cl ++ [mode, pageIndex * pageMultiple];
