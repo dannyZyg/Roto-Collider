@@ -46,6 +46,34 @@ RotoSwitch {
     ^super.new.init(args)
   }
 
+  // Per-haptic-mode constructors: same as *new, but only taking the args that apply to that mode
+
+  *push {
+    |
+      setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
+      name, colour, ledOnColour, ledOffColour
+      |
+    ^this.new(
+      setup: setup, control: control, controlMode: controlMode, channel: channel,
+      param: param, nrpnAddress: nrpnAddress, minValue: minValue, maxValue: maxValue,
+      name: name, colour: colour, ledOnColour: ledOnColour, ledOffColour: ledOffColour,
+      hapticMode: \push
+    );
+  }
+
+  *toggle {
+    |
+      setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
+      name, colour, ledOnColour, ledOffColour, hapticStepNames
+      |
+    ^this.new(
+      setup: setup, control: control, controlMode: controlMode, channel: channel,
+      param: param, nrpnAddress: nrpnAddress, minValue: minValue, maxValue: maxValue,
+      name: name, colour: colour, ledOnColour: ledOnColour, ledOffColour: ledOffColour,
+      hapticMode: \toggle, hapticStepNames: hapticStepNames
+    );
+  }
+
   // init method remains the same, expecting an Event
   init { |args|
     this.logger = RotoLogger.getInstance();
@@ -130,14 +158,10 @@ RotoSwitch {
         };
 
     if (hapticMode == \toggle) {
-      if (hapticStepNames.size < 2) {
+      // HS: 00 for a plain two-position toggle with no step names, otherwise 02-10
+      if ((hapticStepNames.size == 1) or: (hapticStepNames.size > 16)) {
         this.logger.logError(
-          "RotoSwitch.new: You must provide at least 2 haptic step names for hapticMode \\toggle"
-        );
-      };
-      if (hapticStepNames.size > 16) {
-        this.logger.logError(
-          "RotoSwitch.new: You must provide no more than 16 haptic step names for hapticMode \\toggle"
+          "RotoSwitch.new: hapticMode \\toggle takes either no haptic step names or 2 to 16"
         );
       };
 

@@ -46,6 +46,72 @@ RotoKnob {
     ^super.new.init(args)
   }
 
+  // Per-haptic-mode constructors: same as *new, but only taking the args that apply to that mode
+
+  *knob {
+    |
+      setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
+      name, colour, indentPosition1, indentPosition2
+      |
+    ^this.new(
+      setup: setup,
+      control: control,
+      controlMode: controlMode,
+      channel: channel,
+      param: param,
+      nrpnAddress: nrpnAddress,
+      minValue: minValue,
+      maxValue: maxValue,
+      name: name,
+      colour: colour,
+      hapticMode: \knob,
+      indentPosition1: indentPosition1,
+      indentPosition2: indentPosition2
+    );
+  }
+
+  *step {
+    |
+      setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
+      name, colour, hapticStepNames
+      |
+    ^this.new(
+      setup: setup,
+      control: control,
+      controlMode: controlMode,
+      channel: channel,
+      param: param,
+      nrpnAddress: nrpnAddress,
+      minValue: minValue,
+      maxValue: maxValue,
+      name: name,
+      colour: colour,
+      hapticMode: \step,
+      hapticStepNames: hapticStepNames
+    );
+  }
+
+  // Indents are fixed at 64 (centre), see defaultIndentPosition
+  *centerIndent {
+    |
+      setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
+      name, colour
+      |
+    ^this.new(
+      setup: setup,
+      control: control,
+      controlMode: controlMode,
+      channel: channel,
+      param: param,
+      nrpnAddress: nrpnAddress,
+      minValue: minValue,
+      maxValue: maxValue,
+      name: name,
+      colour: colour,
+      hapticMode: \centerIndent
+    );
+  }
+
   // init method remains the same, expecting an Event
   init { |args|
     logger = RotoLogger.getInstance();
