@@ -12,8 +12,7 @@ SerialHandler {
   var <>notificationDecoder;
   var <>inNotification;  // nil = awaiting first byte, true = in notification frame, false = in response frame
   var <>drainUntil;      // SystemClock.beats deadline: incoming bytes are discarded and writer idles until this passes
-  var <>drainDuration;   // Minimum drain time after a timeout/failure
-  var <>drainQuietTime;  // Each byte received while draining extends the drain by this much
+  var <>drainDuration;   // How long to drain after a timeout/failure
   var <>nextGroupId;
   var <>lastResponseByteTime;  // SystemClock.beats of the last byte routed to the active command; nil until one arrives
   var <>responseIdleTime;      // Quiet time after which the active decoder's lineIdle is called
@@ -29,7 +28,6 @@ SerialHandler {
     drainUntil = 0;
     responseIdleTime = 0.1;
     drainDuration = 0.25;
-    drainQuietTime = 0.1;
     nextGroupId = 0;
 
     writeQueue = List.new;
@@ -142,11 +140,10 @@ SerialHandler {
     var responseState;
 
     // --- Drain ---
-    // After a timeout/failure, discard everything until the line has been quiet for
-    // drainQuietTime, so a late response can't be attributed to the next command.
+    // After a timeout/failure, discard everything for drainDuration so a late response
+    // can't be attributed to the next command, or misread as a notification.
     if (SystemClock.beats < drainUntil) {
       this.logger.logDebug("Draining stray byte: 0x" ++ byte.asHexString(2));
-      drainUntil = drainUntil.max(SystemClock.beats + drainQuietTime);
       ^this;
     };
 
