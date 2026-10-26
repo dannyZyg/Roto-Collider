@@ -39,6 +39,10 @@ RotoMIDIHandler {
     }, ccNum: nil, chan: nil, srcID: rotoMIDIsource.uid).permanent_(true);
   }
 
+  stop {
+    MIDIdef(\roto).free;
+  }
+
   // chan is 1-16, matching RotoKnob/RotoSwitch.
   // Creates the bus on first request so synths can be mapped before the control is touched.
   getBusForControl {

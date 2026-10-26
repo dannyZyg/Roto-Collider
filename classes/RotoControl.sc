@@ -4,7 +4,8 @@ RotoControl {
   var <>logger;
   var <>commands;
   var <>serialHandler;
-  var <>midiHandler;
+  var >midiHandler; // created on first use, see midiHandler
+  var <banks; // setup index -> RotoBank, the last bank set on each setup
 
   // Notification callbacks, called when ROTO reports a change made on the device.
   // They run on SystemClock: wrap GUI code in { }.defer
@@ -167,9 +168,8 @@ RotoControl {
       this.handleNotification(type, subType, payload);
     });
     this.serialHandler.start();
-    //
-    //this.midiHandler = RotoMIDIHandler.new();
-    //this.midiHandler.listen();
+
+    banks = IdentityDictionary.new;
 
     ^this;
   }
@@ -183,6 +183,16 @@ RotoControl {
 
   stop {
     this.serialHandler.stop();
+    midiHandler !? { midiHandler.stop };
+  }
+
+  // Created on first use, so configuring controls doesn't require MIDI
+  midiHandler {
+    if (midiHandler.isNil) {
+      midiHandler = RotoMIDIHandler.new;
+      midiHandler.listen;
+    };
+    ^midiHandler;
   }
 
   handleNotification { |type, subType, payload|
@@ -468,15 +478,24 @@ RotoControl {
     });
   }
 
-  // Sends a RotoBank's control configs, and its setup name if it has one.
+  // Sends a RotoBank's control configs, and its setup name if it has one, then starts it listening
+  // for incoming MIDI. A bank previously set on the same setup stops listening (its busses are kept).
   // Doesn't switch to the bank's setup, see setSetup
   setBank { |bank|
+    var previous;
+
     if (bank.isKindOf(RotoBank).not) {
       this.logger.logError("Argument bank must be a RotoBank");
     };
 
     this.setControls(bank.knobs, bank.switches);
     if (bank.name.notNil) { this.setSetupName(bank.setup, bank.name.asString) };
+
+    previous = banks[bank.setup];
+    if (previous.notNil and: { previous !== bank }) { previous.unlisten };
+    banks[bank.setup] = bank;
+
+    bank.listen(this.midiHandler);
   }
 
   setBanks { |banks|
