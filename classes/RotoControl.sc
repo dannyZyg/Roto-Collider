@@ -135,6 +135,14 @@ RotoControl {
           responseDecoder: GenericResponseDecoder()
         )
       },
+      'CLEAR_CONTROL_CONFIG' -> {
+        RotoCommand.new(
+          name: "CLEAR CONTROL CONFIG",
+          code: "3.9",
+          message: nil,
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
       'CLEAR_MIDI_SETUP' -> {
         RotoCommand.new(
           name: "CLEAR MIDI SETUP",
@@ -357,6 +365,7 @@ RotoControl {
     var cl = [0, 2];
 
     this.validateSetupIndex(setupIndex);
+    this.validateControlIndex(controlIndex);
 
     command.message = [90, 2, 5] ++ cl ++ [setupIndex, controlIndex];
     this.logger.logInfo(command.message);
@@ -408,6 +417,16 @@ RotoControl {
     };
   }
 
+  validateControlIndex { |controlIndex|
+    var indexMin = 0;
+    var indexMax = 31;
+
+    // CI: 00 - 1F
+    if (controlIndex.isInteger.not or: {controlIndex < indexMin} or: {controlIndex > indexMax}) {
+      Error("controlIndex must be an integer between % and %.".format(indexMin, indexMax)).throw;
+    };
+  }
+
   setControls {|knobs, switches|
     if (knobs.notNil) {
       if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) }) {
@@ -440,6 +459,20 @@ RotoControl {
     message = [90, 2, 10] ++ cl ++ [setupIndex];
 
     command.message = message;
+    this.writeConfigUpdate(command);
+  }
+
+  // controlType: \knob or \switch
+  clearControlConfig { |setupIndex, controlType, controlIndex|
+    var command = this.commands.at('CLEAR_CONTROL_CONFIG').value;
+    var cl = [0, 3];
+
+    this.validateSetupIndex(setupIndex);
+    RotoControlType.validate(controlType, "clearControlConfig: controlType");
+    this.validateControlIndex(controlIndex);
+
+    command.message = [90, 2, 9] ++ cl ++ [setupIndex, RotoControlType.toCode(controlType), controlIndex];
+
     this.writeConfigUpdate(command);
   }
 }
