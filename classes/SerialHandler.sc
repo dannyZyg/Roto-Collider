@@ -9,8 +9,6 @@ SerialHandler {
   var <>activeCommand;
   var <>timeoutTime;
   var <>logger;
-  var <>configUpdateDelay;
-  var <>postCommandDelayUntil;  // SystemClock.beats deadline: writer idles until this passes
   var <>notificationDecoder;
   var <>inNotification;  // nil = awaiting first byte, true = in notification frame, false = in response frame
   var <>drainUntil;      // SystemClock.beats deadline: incoming bytes are discarded and writer idles until this passes
@@ -20,16 +18,14 @@ SerialHandler {
   var <>lastResponseByteTime;  // SystemClock.beats of the last byte routed to the active command; nil until one arrives
   var <>responseIdleTime;      // Quiet time after which the active decoder's lineIdle is called
 
-  *new { |port, configUpdateDelay = 0|
-    ^super.new.init(port, configUpdateDelay);
+  *new { |port|
+    ^super.new.init(port);
   }
 
-  init { |port, aConfigUpdateDelay|
+  init { |port|
     logger = RotoLogger.getInstance();
     activeCommand = nil;
     timeoutTime = 0;
-    postCommandDelayUntil = 0;
-    configUpdateDelay = aConfigUpdateDelay;
     drainUntil = 0;
     responseIdleTime = 0.1;
     drainDuration = 0.25;
@@ -57,11 +53,6 @@ SerialHandler {
 
       loop {
         // 1. Check for Command Completion/Timeout
-        //
-        // Invariant: timeoutTime is only non-zero while we are actively awaiting
-        // a response (i.e. after the write and before ACK/timeout).  It is 0 during
-        // the post-command idle window (postCommandDelayUntil) so the timeout
-        // branch below correctly does not fire during that period.
         if (activeCommand.notNil and: { timeoutTime > 0 }) {
           // Bytes have arrived but the line has gone quiet: let decoders without a fixed
           // response length (e.g. DebugResponseDecoder) decide whether the frame is complete
@@ -82,14 +73,10 @@ SerialHandler {
 
         // 2. Process the Write Queue
         //
-        // postCommandDelayUntil > 0 means we finished a START_CONFIG_UPDATE ACK
-        // and are giving the device time to prepare its session before we send the
-        // payload command.  activeCommand is nil during this window (clean state).
         // drainUntil holds the queue while stray bytes from an aborted command are discarded.
         if (
           activeCommand.isNil
             and: { writeQueue.notEmpty }
-            and: { SystemClock.beats >= postCommandDelayUntil }
             and: { SystemClock.beats >= drainUntil }
         ) {
 
@@ -207,15 +194,6 @@ SerialHandler {
     if (responseState == \success) {
       this.logger.logInfo("SUCCESS: Command <" ++ activeCommand.name ++ "> completed.");
 
-      // If this was START CONFIG UPDATE or END CONFIG UPDATE, enforce post-ACK delay.
-      // - After START: hardware needs time to initialize its config update session
-      // - After END: hardware needs time to commit/save changes before a new session
-      if ((activeCommand.name == "START CONFIG UPDATE") or:
-        (activeCommand.name == "END CONFIG UPDATE")) {
-        postCommandDelayUntil = SystemClock.beats + configUpdateDelay;
-        this.logger.logDebug("Config update delay active for " ++ configUpdateDelay ++ "s");
-      };
-
       activeCommand = nil;
       inNotification = nil;
     };
@@ -252,7 +230,6 @@ SerialHandler {
 
     activeCommand = nil;
     timeoutTime = 0;
-    postCommandDelayUntil = 0; // Cancel any pending post-command idle
     inNotification = nil; // Reset frame state so next frame is routed correctly
     drainUntil = SystemClock.beats + drainDuration;
   }

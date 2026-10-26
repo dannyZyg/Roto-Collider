@@ -1,7 +1,6 @@
 RotoControl {
   const <supportedFirmwareVersion = '3.2.1';
   const <serialAPIVersion = '1.3';
-  const <configUpdateDelay = 0.2; // Seconds to wait after START CONFIG UPDATE before sending payload
   var <>logger;
   var <>commands;
   var <>serialHandler;
@@ -107,7 +106,7 @@ RotoControl {
     ]);
 
     this.logger = RotoLogger.getInstance();
-    this.serialHandler = SerialHandler.new(port, configUpdateDelay);
+    this.serialHandler = SerialHandler.new(port);
     this.serialHandler.setNotificationAction({ |type, subType, payload|
       this.handleNotification(type, subType, payload);
     });
