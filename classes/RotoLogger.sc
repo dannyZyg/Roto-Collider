@@ -17,9 +17,9 @@ RotoLogger {
     setLevel { |level|
         if (levels.includesKey(level)) {
             currentLevel = level;
-            this.logInfo("Logger", "Log level set to: " ++ level);
+            this.logInfo("Log level set to: " ++ level);
         } {
-            this.logError("Logger", "Invalid log level: " ++ level);
+            this.logError("Invalid log level: " ++ level ++ ". Use one of: " ++ levels.keys.asArray);
         };
     }
 
@@ -28,7 +28,7 @@ RotoLogger {
     }
 
     formatMessage { |level, message|
-        ^"[%] [%] %".format(level.asString.toUpper, message);
+        ^"[%] %".format(level.asString.toUpper, message);
     }
 
     logDebug { |message|

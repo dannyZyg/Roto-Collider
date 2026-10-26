@@ -14,8 +14,7 @@ SerialHandler {
   var <>drainUntil;      // SystemClock.beats deadline: incoming bytes are discarded and writer idles until this passes
   var <>drainDuration;   // How long to drain after a timeout/failure
   var <>nextGroupId;
-  var <>lastResponseByteTime;  // SystemClock.beats of the last byte routed to the active command; nil until one arrives
-  var <>responseIdleTime;      // Quiet time after which the active decoder's lineIdle is called
+  var <>debugResponses;  // If true, every command's response is decoded by DebugResponseDecoder
 
   *new { |port|
     ^super.new.init(port);
@@ -26,9 +25,9 @@ SerialHandler {
     activeCommand = nil;
     timeoutTime = 0;
     drainUntil = 0;
-    responseIdleTime = 0.1;
     drainDuration = 0.25;
     nextGroupId = 0;
+    debugResponses = false;
 
     writeQueue = List.new;
     inNotification = nil;
@@ -50,21 +49,18 @@ SerialHandler {
       var messageToSend;
 
       loop {
-        // 1. Check for Command Completion/Timeout
-        if (activeCommand.notNil and: { timeoutTime > 0 }) {
-          // Bytes have arrived but the line has gone quiet: let decoders without a fixed
-          // response length (e.g. DebugResponseDecoder) decide whether the frame is complete
-          if (
-            lastResponseByteTime.notNil
-              and: { (SystemClock.beats - lastResponseByteTime) > responseIdleTime }
-          ) {
-            this.handleResponseState(activeCommand.responseDecoder.lineIdle, nil);
-          };
-        };
-
-        if (activeCommand.notNil and: { timeoutTime > 0 }) {
-          // We are waiting for a response; check if we've timed out
-          if (SystemClock.beats > timeoutTime) {
+        // 1. Check for Timeout
+        //
+        // The decoder gets the final say: fixed-length decoders fail, but ones without a
+        // known response length (e.g. DebugResponseDecoder) treat the timeout as end of frame.
+        if (
+          activeCommand.notNil
+            and: { timeoutTime > 0 }
+            and: { SystemClock.beats > timeoutTime }
+        ) {
+          if (activeCommand.responseDecoder.timedOut == \success) {
+            this.handleResponseState(\success, nil);
+          } {
             this.abortActiveCommand("TIMED OUT");
           };
         };
@@ -102,7 +98,6 @@ SerialHandler {
 
             // Set the timeout for the expected response
             timeoutTime = SystemClock.beats + timeoutDuration;
-            lastResponseByteTime = nil;
           } {
             this.logger.logError("Port not open, skipping command: " ++ activeCommand.name);
             activeCommand = nil; // Clear command to process the next one
@@ -179,13 +174,12 @@ SerialHandler {
     };
 
     // Pass the byte to the active command's response decoder
-    lastResponseByteTime = SystemClock.beats;
     responseState = activeCommand.responseDecoder.next(byte);
 
     this.handleResponseState(responseState, byte);
   }
 
-  // byte is the last byte received, or nil when the state came from lineIdle
+  // byte is the last byte received, or nil when the state came from a timeout
   handleResponseState { |responseState, byte|
     // State machine logic for the response
     if (responseState == \success) {
@@ -197,7 +191,7 @@ SerialHandler {
 
     if (responseState == \failed) {
       this.abortActiveCommand(
-        if (byte.notNil) { "FAILED (Code: " ++ byte ++ ")" } { "FAILED (on idle)" }
+        if (byte.notNil) { "FAILED (Code: " ++ byte ++ ")" } { "FAILED" }
       );
     };
   }
@@ -298,6 +292,10 @@ SerialHandler {
 
     if (rotoCommand.message.isNil) {
       this.logger.logError("Command message is not set");
+    };
+
+    if (debugResponses) {
+      rotoCommand.responseDecoder = DebugResponseDecoder();
     };
 
     if (serialPort.notNil and: { serialPort.isOpen }) {

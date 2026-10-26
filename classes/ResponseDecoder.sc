@@ -49,9 +49,10 @@ GenericResponseDecoder {
     this.init(numExpectedBytes);
   }
 
-  // Called by SerialHandler when bytes have arrived but the line has since gone quiet.
-  // Fixed-length decoders ignore it; override to complete a frame of unknown length.
-  lineIdle {
+  // Called by SerialHandler when the response times out. Fixed-length decoders fail;
+  // override to complete a frame of unknown length.
+  timedOut {
+    state = \failed;
     ^state;
   }
 
@@ -299,8 +300,8 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
   }
 }
 
-// Posts every received byte, then the whole frame once the decoder succeeds or fails.
-// Drop-in replacement for any decoder: pass the expected response length.
+// Posts the whole frame once the response times out (individual bytes are already
+// logged by SerialHandler at debug level). Used for all commands at log level \debug.
 DebugResponseDecoder : GenericResponseDecoder {
   var <bytes;
 
@@ -310,15 +311,14 @@ DebugResponseDecoder : GenericResponseDecoder {
   }
 
   next { |byte|
-    // No length or protocol checks: just collect until the line goes quiet (see lineIdle)
+    // No length or protocol checks: just collect until the response times out (see timedOut)
     receivedBytes = receivedBytes + 1;
     bytes.add(byte);
-    ("DEBUG RX [" ++ receivedBytes ++ "]: 0x" ++ byte.asHexString(2)).postln;
 
     ^state;
   }
 
-  lineIdle {
+  timedOut {
     // Treat the frame as a success only if it starts with A5 00
     state = if ((bytes[0] == 165) and: { bytes[1] == 0 }) { \success } { \failed };
 
