@@ -1,5 +1,5 @@
 RotoMIDIHandler {
-  var rotoValues; // chan -> ccNum -> last 0.0-1.0 value, so a bank picks up controls moved before it existed
+  var rotoValues; // chan -> ccNum -> last 0.0-1.0 value, so a RotoSetup picks up controls moved before it existed
   var rotoActions; // chan -> ccNum -> Function/FunctionList, called with the 0.0-1.0 value
   var rotoMIDIsource;
   var rotoMIDIOut;

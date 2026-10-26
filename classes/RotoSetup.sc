@@ -14,12 +14,12 @@
 // defaults is an Event of colour, ledOnColour and/or ledOffColour applied to every control,
 // overridden by an entry's own Event. ledOnColour/ledOffColour only affect switches.
 //
-// channel defaults to (setup % 16) + 1, so banks on different setups don't receive each other's CCs.
+// channel defaults to (index % 16) + 1, so RotoSetups on different setups don't receive each other's CCs.
 // Setups 16 apart (e.g. 0 and 16) share a channel: pass channel explicitly if both are in use.
 //
-// name is the setup name shown on the device (up to 12 characters), set by RotoControl.setBank if given.
+// name is the setup name shown on the device (up to 12 characters), set by RotoControl.sendSetup if given.
 //
-// ~bank = RotoBank(setup: 0, name: "MY SKETCH", defaults: (colour: 5, ledOnColour: 14),
+// ~setup = RotoSetup(index: 0, name: "MY SKETCH", defaults: (colour: 5, ledOnColour: 14),
 //   knobs: [
 //     \cutoff -> \freq,
 //     \res    -> [0, 1],
@@ -32,24 +32,24 @@
 //     \octave -> [-1, 1, \lin, 1],                 // -> \toggle cycling "-1", "0", "1"
 //   ]
 // );
-// ~bank[\trig].action = { |value| if (value > 0) { Synth(\kick) } };
-// ~bank.cutoff  // same as ~bank[\cutoff]
-// ~rotoControl.setBank(~bank);  // sends the configs and starts listening for MIDI
-RotoBank {
+// ~setup[\trig].action = { |value| if (value > 0) { Synth(\kick) } };
+// ~setup.cutoff  // same as ~setup[\cutoff]
+// ~rotoControl.sendSetup(~setup);  // sends the configs and starts listening for MIDI
+RotoSetup {
   const maxControls = 32;
   const defaultKeys = #[\colour, \ledOnColour, \ledOffColour];
 
-  var <setup, <name, <channel, <ccOffset, <switchCcOffset, <defaults;
+  var <index, <name, <channel, <ccOffset, <switchCcOffset, <defaults;
   var <knobParams, <switchParams;
   var lookup;
   var <handler;
 
   // Switch CCs default to the 32 after the knob CCs so the two never collide
-  *new { |setup = 0, name, channel, knobs, switches, ccOffset = 0, switchCcOffset, defaults|
+  *new { |index = 0, name, channel, knobs, switches, ccOffset = 0, switchCcOffset, defaults|
     ^super.new.init(
-      setup,
+      index,
       name,
-      channel ?? { (setup % 16) + 1 },
+      channel ?? { (index % 16) + 1 },
       knobs,
       switches,
       ccOffset,
@@ -58,8 +58,8 @@ RotoBank {
     );
   }
 
-  init { |argSetup, argName, argChannel, argKnobs, argSwitches, argCcOffset, argSwitchCcOffset, argDefaults|
-    setup = argSetup;
+  init { |argIndex, argName, argChannel, argKnobs, argSwitches, argCcOffset, argSwitchCcOffset, argDefaults|
+    index = argIndex;
     name = argName;
     channel = argChannel;
     ccOffset = argCcOffset;
@@ -68,7 +68,7 @@ RotoBank {
 
     defaults.keysDo { |key|
       if (defaultKeys.includes(key).not) {
-        Error("RotoBank: defaults only supports %, got %".format(defaultKeys, key)).throw;
+        Error("RotoSetup: defaults only supports %, got %".format(defaultKeys, key)).throw;
       };
     };
 
@@ -82,29 +82,29 @@ RotoBank {
 
     lookup = IdentityDictionary.new;
     this.params.do { |param|
-      if (lookup[param.key].notNil) { Error("RotoBank: duplicate key %".format(param.key)).throw };
+      if (lookup[param.key].notNil) { Error("RotoSetup: duplicate key %".format(param.key)).throw };
       lookup[param.key] = param;
-      // Keys are also reachable as methods (bank.decay), so they can't shadow real ones
+      // Keys are also reachable as methods (setup.decay), so they can't shadow real ones
       if (this.respondsTo(param.key)) {
-        Error("RotoBank: key % clashes with a RotoBank method, choose another key".format(param.key)).throw;
+        Error("RotoSetup: key % clashes with a RotoSetup method, choose another key".format(param.key)).throw;
       };
     };
 
     if ((knobParams.collect(_.cc).asSet & switchParams.collect(_.cc).asSet).notEmpty) {
-      Error("RotoBank: knob and switch CCs overlap, check ccOffset and switchCcOffset").throw;
+      Error("RotoSetup: knob and switch CCs overlap, check ccOffset and switchCcOffset").throw;
     };
   }
 
   validateControls { |controls, offset, label|
     if (controls.size > maxControls) {
-      Error("RotoBank: at most % % per setup".format(maxControls, label)).throw;
+      Error("RotoSetup: at most % % per setup".format(maxControls, label)).throw;
     };
     if (offset + controls.size > 128) {
-      Error("RotoBank: CCs for % would exceed 127, check the offset".format(label)).throw;
+      Error("RotoSetup: CCs for % would exceed 127, check the offset".format(label)).throw;
     };
   }
 
-  // Event entries pass through, anything else is wrapped as (spec: entry). Bank defaults fill the gaps.
+  // Event entries pass through, anything else is wrapped as (spec: entry). Setup defaults fill the gaps.
   optionsFor { |entry|
     ^this.withDefaults(if (entry.isKindOf(Event)) { entry } { (spec: entry) });
   }
@@ -124,7 +124,7 @@ RotoBank {
     steps = if (hapticMode == \step) { opts[\steps] ?? { this.stepNamesFor(spec) } } { [] };
 
     knob = RotoKnob(
-      setup: setup,
+      setup: index,
       control: index,
       controlMode: \cc7,
       channel: channel,
@@ -162,7 +162,7 @@ RotoBank {
     };
 
     switch = RotoSwitch(
-      setup: setup,
+      setup: index,
       control: index,
       controlMode: \cc7,
       channel: channel,
@@ -179,12 +179,12 @@ RotoBank {
   }
 
   validateSpec { |key, spec|
-    if (spec.isNil) { Error("RotoBank: no spec found for %".format(key)).throw };
+    if (spec.isNil) { Error("RotoSetup: no spec found for %".format(key)).throw };
 
     // Exponential mapping is undefined across or at 0, map returns nan
     if (spec.warp.isKindOf(ExponentialWarp) and: { (spec.minval * spec.maxval) <= 0 }) {
       Error(
-        "RotoBank: % has an \\exp spec from % to %, which can't include 0. "
+        "RotoSetup: % has an \\exp spec from % to %, which can't include 0. "
         "Use a non-zero range with the same sign, or a curve warp e.g. ControlSpec(0, 10, 4)"
         .format(key, spec.minval, spec.maxval)
       ).throw;
@@ -214,7 +214,7 @@ RotoBank {
 
   at { |key| ^lookup[key] }
 
-  // bank.cutoff is bank[\cutoff], so editors can complete keys like an Event's
+  // setup.cutoff is setup[\cutoff], so editors can complete keys like an Event's
   doesNotUnderstand { |selector ... args|
     ^lookup[selector] ?? { super.doesNotUnderstand(selector, *args) };
   }

@@ -5,7 +5,7 @@ RotoControl {
   var <>commands;
   var <>serialHandler;
   var >midiHandler; // created on first use, see midiHandler
-  var <banks; // setup index -> RotoBank, the last bank set on each setup
+  var <setups; // setup index -> RotoSetup, the last one sent to each setup
 
   // Notification callbacks, called when ROTO reports a change made on the device.
   // They run on SystemClock: wrap GUI code in { }.defer
@@ -169,7 +169,7 @@ RotoControl {
     });
     this.serialHandler.start();
 
-    banks = IdentityDictionary.new;
+    setups = IdentityDictionary.new;
 
     ^this;
   }
@@ -478,40 +478,40 @@ RotoControl {
     });
   }
 
-  // Sends a RotoBank's control configs, and its setup name if it has one, then starts it listening
-  // for incoming MIDI. A bank previously set on the same setup stops listening (its busses are kept).
-  // Doesn't switch to the bank's setup, see setSetup
-  setBank { |bank|
+  // Sends a RotoSetup's control configs, and its setup name if it has one, then starts it listening
+  // for incoming MIDI. A RotoSetup previously sent to the same setup stops listening (its busses are kept).
+  // Doesn't switch to the setup, see setSetup
+  sendSetup { |rotoSetup|
     var previous;
 
-    if (bank.isKindOf(RotoBank).not) {
-      this.logger.logError("Argument bank must be a RotoBank");
+    if (rotoSetup.isKindOf(RotoSetup).not) {
+      this.logger.logError("Argument rotoSetup must be a RotoSetup");
     };
 
-    this.setControls(bank.knobs, bank.switches);
-    if (bank.name.notNil) { this.setSetupName(bank.setup, bank.name.asString) };
+    this.setControls(rotoSetup.knobs, rotoSetup.switches);
+    if (rotoSetup.name.notNil) { this.setSetupName(rotoSetup.index, rotoSetup.name.asString) };
 
-    previous = banks[bank.setup];
-    if (previous.notNil and: { previous !== bank }) { previous.unlisten };
-    banks[bank.setup] = bank;
+    previous = setups[rotoSetup.index];
+    if (previous.notNil and: { previous !== rotoSetup }) { previous.unlisten };
+    setups[rotoSetup.index] = rotoSetup;
 
-    bank.listen(this.midiHandler);
+    rotoSetup.listen(this.midiHandler);
   }
 
-  setBanks { |banks|
-    var setups;
+  sendSetups { |rotoSetups|
+    var indices;
 
-    if (banks.isKindOf(Array).not or: { banks.any(_.isKindOf(RotoBank).not) }) {
-      this.logger.logError("Argument banks must be an Array of RotoBank");
+    if (rotoSetups.isKindOf(Array).not or: { rotoSetups.any(_.isKindOf(RotoSetup).not) }) {
+      this.logger.logError("Argument rotoSetups must be an Array of RotoSetup");
     };
 
-    // Banks on the same setup would overwrite each other's controls
-    setups = banks.collect(_.setup);
-    if (setups.asSet.size != setups.size) {
-      this.logger.logError("setBanks: each bank must use a different setup");
+    // RotoSetups on the same setup would overwrite each other's controls
+    indices = rotoSetups.collect(_.index);
+    if (indices.asSet.size != indices.size) {
+      this.logger.logError("sendSetups: each RotoSetup must use a different setup");
     };
 
-    banks.do { |bank| this.setBank(bank) };
+    rotoSetups.do { |rotoSetup| this.sendSetup(rotoSetup) };
   }
 
   clearMidiSetup {|setupIndex|
