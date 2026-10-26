@@ -6,6 +6,14 @@ RotoControl {
   var <>serialHandler;
   var <>midiHandler;
 
+  // Notification callbacks, called when ROTO reports a change made on the device.
+  // They run on SystemClock: wrap GUI code in { }.defer
+  var <>onSetMode;               // { |mode, pageIndex| }
+  var <>onSetSetup;              // { |setupIndex| }
+  var <>onMidiControlLearned;    // { |setupIndex, controlType, controlIndex| }
+  var <>onSetPlugin;             // { |pluginHash| }
+  var <>onPluginControlLearned;  // { |pluginHash, controlType, controlIndex| }
+
   info {
     ("Supported ROTO-CONTROL Firmware Version: " ++ supportedFirmwareVersion).postln;
     ("Serial API Version " ++ serialAPIVersion).postln;
@@ -172,6 +180,7 @@ RotoControl {
           "NOTIFICATION — SET MODE: mode=" ++ mode
             ++ " page=" ++ pageIndex
         );
+        this.runCallback(onSetMode, mode, pageIndex);
         ^this;
       };
     };
@@ -180,19 +189,24 @@ RotoControl {
     if (type == 2) {
       // 03: SET SETUP — payload: [SI]
       if (subType == 3) {
+        var setupIndex = payload[0];
         this.logger.logInfo(
-          "NOTIFICATION — SET SETUP: setupIndex=" ++ payload[0]
+          "NOTIFICATION — SET SETUP: setupIndex=" ++ setupIndex
         );
+        this.runCallback(onSetSetup, setupIndex);
         ^this;
       };
       // 0B: MIDI CONTROL LEARNED — payload: [SI, CT, CI]
       if (subType == 11) {
-        var ctName = if (payload[1] == 0) { "KNOB" } { "SWITCH" };
+        var setupIndex = payload[0];
+        var controlType = RotoControlType.fromCode(payload[1]) ?? { payload[1] };
+        var controlIndex = payload[2];
         this.logger.logInfo(
-          "NOTIFICATION — MIDI CONTROL LEARNED: setupIndex=" ++ payload[0]
-            ++ " controlType=" ++ ctName
-            ++ " controlIndex=" ++ payload[2]
+          "NOTIFICATION — MIDI CONTROL LEARNED: setupIndex=" ++ setupIndex
+            ++ " controlType=" ++ controlType
+            ++ " controlIndex=" ++ controlIndex
         );
+        this.runCallback(onMidiControlLearned, setupIndex, controlType, controlIndex);
         ^this;
       };
     };
@@ -201,21 +215,24 @@ RotoControl {
     if (type == 3) {
       // 05: SET PLUGIN — payload: PH:8
       if (subType == 5) {
-        var hash = payload.collect({ |b| b.asHexString(2) }).join;
+        var hash = this.pluginHashToString(payload);
         this.logger.logInfo(
           "NOTIFICATION — SET PLUGIN: hash=" ++ hash
         );
+        this.runCallback(onSetPlugin, hash);
         ^this;
       };
       // 0E: PLUGIN CONTROL LEARNED — payload: [PH:8, CT, CI]
       if (subType == 14) {
-        var hash = payload[0..7].collect({ |b| b.asHexString(2) }).join;
-        var ctName = if (payload[8] == 0) { "KNOB" } { "SWITCH" };
+        var hash = this.pluginHashToString(payload[0..7]);
+        var controlType = RotoControlType.fromCode(payload[8]) ?? { payload[8] };
+        var controlIndex = payload[9];
         this.logger.logInfo(
           "NOTIFICATION — PLUGIN CONTROL LEARNED: hash=" ++ hash
-            ++ " controlType=" ++ ctName
-            ++ " controlIndex=" ++ payload[9]
+            ++ " controlType=" ++ controlType
+            ++ " controlIndex=" ++ controlIndex
         );
+        this.runCallback(onPluginControlLearned, hash, controlType, controlIndex);
         ^this;
       };
     };
@@ -224,6 +241,20 @@ RotoControl {
       "NOTIFICATION — Unknown: type=0x" ++ type.asHexString(2)
         ++ " subType=0x" ++ subType.asHexString(2)
     );
+  }
+
+  // Callbacks run inside the serial reader routine: an error in one must not stop it reading
+  runCallback { |callback ... args|
+    try {
+      callback.value(*args);
+    } { |error|
+      this.logger.logErrorNonFatal("Notification callback failed: " ++ error.errorString);
+    };
+  }
+
+  // PH: 8-byte plugin hash, as a hex string e.g. "0123456789ABCDEF"
+  pluginHashToString { |bytes|
+    ^bytes.collect({ |b| b.asHexString(2) }).join;
   }
 
   *showColours {
