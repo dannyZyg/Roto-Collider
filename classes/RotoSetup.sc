@@ -268,7 +268,7 @@ RotoParam {
     spec = argSpec;
     config = argConfig;
     this.allocBus;
-    bootAction = { this.allocBus };
+    bootAction = { this.allocBus; };
     ServerBoot.add(bootAction, Server.default);
   }
 
@@ -280,11 +280,11 @@ RotoParam {
     bus.set(this.value);
   }
 
-  isKnob { ^config.isKindOf(RotoKnob) }
+  isKnob { ^config.isKindOf(RotoKnob); }
 
-  isSwitch { ^config.isKindOf(RotoSwitch) }
+  isSwitch { ^config.isKindOf(RotoSwitch); }
 
-  channel { ^config.channel }
+  channel { ^config.channel; }
 
   cc { ^config.param }
 
@@ -323,11 +323,11 @@ RotoParam {
 
   asMap { ^bus.asMap }
 
-  asControlInput { ^this.asMap }
+  asControlInput { ^this.asMap; }
 
-  asStream { ^Routine { loop { this.value.yield } } }
+  asStream { ^Routine { loop { this.value.yield; } } }
 
-  asPattern { ^Pfunc { this.value } }
+  asPattern { ^Pfunc { this.value; } }
 
   free {
     this.unlisten;
