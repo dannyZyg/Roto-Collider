@@ -1,6 +1,8 @@
 RotoSwitch {
   const max14Bit = 16383;
   const max7Bit = 127;
+  const defaultLedOnColour = 5;
+  const defaultLedOffColour = 77;
 
   var <>setup, <>control, <>controlMode, <>channel;
   var <>param, <>nrpnAddress, <>minValue, <>maxValue;
@@ -111,8 +113,8 @@ RotoSwitch {
     maxValue         = args.at(\maxValue)         ?? max7Bit;
     name             = args.at(\name)             ?? "";
     colour           = args.at(\colour)           ?? 0;
-    ledOnColour      = args.at(\ledOnColour)      ?? 0;
-    ledOffColour     = args.at(\ledOffColour)     ?? 0;
+    ledOnColour      = args.at(\ledOnColour)      ?? defaultLedOnColour;
+    ledOffColour     = args.at(\ledOffColour)     ?? defaultLedOffColour;
     hapticMode       = args.at(\hapticMode)       ?? \push;
     steps            = args.at(\steps)            ?? [];
 

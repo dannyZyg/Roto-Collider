@@ -113,7 +113,7 @@ RotoSetup {
     ^defaults.copy.putAll(opts);
   }
 
-  makeKnobParam { |key, entry, index|
+  makeKnobParam { |key, entry, controlIndex|
     var opts = this.optionsFor(entry);
     var spec = (opts[\spec] ?? key).asSpec;
     var hapticMode, steps, knob;
@@ -125,10 +125,10 @@ RotoSetup {
 
     knob = RotoKnob(
       setup: index,
-      control: index,
+      control: controlIndex,
       controlMode: \cc7,
       channel: channel,
-      param: ccOffset + index,
+      param: ccOffset + controlIndex,
       name: (opts[\name] ?? key).asString,
       colour: opts[\colour] ?? 0,
       hapticMode: hapticMode,
@@ -138,7 +138,7 @@ RotoSetup {
     ^RotoParam(key, spec, knob);
   }
 
-  makeSwitchParam { |key, entry, index|
+  makeSwitchParam { |key, entry, controlIndex|
     var opts, spec, hapticMode, steps, switch, numSteps;
 
     // \push and \toggle are haptic modes, not spec names
@@ -163,14 +163,14 @@ RotoSetup {
 
     switch = RotoSwitch(
       setup: index,
-      control: index,
+      control: controlIndex,
       controlMode: \cc7,
       channel: channel,
-      param: switchCcOffset + index,
+      param: switchCcOffset + controlIndex,
       name: (opts[\name] ?? key).asString,
       colour: opts[\colour] ?? 0,
-      ledOnColour: opts[\ledOnColour] ?? 0,
-      ledOffColour: opts[\ledOffColour] ?? 0,
+      ledOnColour: opts[\ledOnColour],   // nil -> RotoSwitch default
+      ledOffColour: opts[\ledOffColour],
       hapticMode: hapticMode,
       steps: steps
     );
