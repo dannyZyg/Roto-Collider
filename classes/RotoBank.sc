@@ -255,9 +255,9 @@ RotoBank {
 RotoParam {
   var <key, <spec, <config; // config is a RotoKnob or RotoSwitch
   var <raw; // last received 0.0-1.0 value, nil until the control is touched
-  var <bus; // mapped value, on Server.default
+  var <bus; // mapped value, on Server.default. Replaced on every server boot, see allocBus
   var <>action; // { |value, param| }, called with the mapped value on every change
-  var handler, handlerAction;
+  var handler, handlerAction, bootAction;
 
   *new { |key, spec, config|
     ^super.new.init(key, spec, config);
@@ -267,6 +267,15 @@ RotoParam {
     key = argKey;
     spec = argSpec;
     config = argConfig;
+    this.allocBus;
+    bootAction = { this.allocBus };
+    ServerBoot.add(bootAction, Server.default);
+  }
+
+  // The server resets its bus allocator and bus values on boot, so the old index may be given
+  // to something else. Allocate a fresh bus and restore the current value.
+  // The old bus isn't freed, as its index now belongs to the new allocator.
+  allocBus {
     bus = Bus.control(Server.default, 1);
     bus.set(this.value);
   }
@@ -283,9 +292,6 @@ RotoParam {
   value {
     ^if (raw.isNil) { spec.default } { spec.map(raw) };
   }
-
-  // The handler's unmapped 0.0-1.0 bus
-  rawBus { ^handler !? { handler.getBusForControl(this.channel, this.cc) } }
 
   listen { |argHandler|
     this.unlisten;
@@ -325,6 +331,7 @@ RotoParam {
 
   free {
     this.unlisten;
+    ServerBoot.remove(bootAction, Server.default);
     bus.free;
   }
 

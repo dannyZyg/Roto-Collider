@@ -1,6 +1,5 @@
 RotoMIDIHandler {
-  var rotoBusses;
-  var rotoValues; //language side cache that could be used for patterns or non-local server setups
+  var rotoValues; // chan -> ccNum -> last 0.0-1.0 value, so a bank picks up controls moved before it existed
   var rotoActions; // chan -> ccNum -> Function/FunctionList, called with the 0.0-1.0 value
   var rotoMIDIsource;
   var rotoMIDIOut;
@@ -14,7 +13,6 @@ RotoMIDIHandler {
     if (MIDIClient.initialized.not) { MIDIClient.init };
     MIDIIn.connectAll;
 
-    rotoBusses = IdentityDictionary.new;
     rotoValues = IdentityDictionary.new;
     rotoActions = IdentityDictionary.new;
     rotoMIDIsource = MIDIClient.sources.detect({ |item, i| item.name == "Roto-Control" });
@@ -34,7 +32,6 @@ RotoMIDIHandler {
       var rotoChan = chan + 1;
 
       this.storeValue(rotoChan, ccNum, mappedVal);
-      this.getBusForControl(rotoChan, ccNum).set(mappedVal);
       rotoActions[rotoChan] !? { |ccs| ccs[ccNum].value(mappedVal) };
     }, ccNum: nil, chan: nil, srcID: rotoMIDIsource.uid).permanent_(true);
   }
@@ -44,14 +41,6 @@ RotoMIDIHandler {
   }
 
   // chan is 1-16, matching RotoKnob/RotoSwitch.
-  // Creates the bus on first request so synths can be mapped before the control is touched.
-  getBusForControl {
-    arg chan, ccNum;
-    if (rotoBusses[chan].isNil) { rotoBusses[chan] = IdentityDictionary.new };
-    if (rotoBusses[chan][ccNum].isNil) { rotoBusses[chan][ccNum] = Bus.control(Server.default, 1) };
-    ^rotoBusses[chan][ccNum];
-  }
-
   // Last received value (0.0-1.0) from a language-side cache, or nil if not yet received.
   // Unlike Bus.getSynchronous this works with any server.
   getValueForControl {
