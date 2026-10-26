@@ -87,6 +87,14 @@ RotoControl {
           responseDecoder: GetSetupResponseDecoder()
         )
       },
+      'SET_SETUP' -> {
+        RotoCommand.new(
+          name: "SET SETUP",
+          code: "3.3",
+          message: nil,
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
       'SET_SETUP_NAME' -> {
         RotoCommand.new(
           name: "SET SETUP NAME",
@@ -283,31 +291,42 @@ RotoControl {
 
   getSetup { |setupIndex|
     var command = this.commands.at('GET_SETUP').value;
-    var indexMin = 0;
-    var indexMax = 63;
     var cl = [0, 1];
 
-    if (setupIndex.isInteger.not or: {setupIndex < indexMin} or: {setupIndex > indexMax}) {
-      Error("setupIndex must be an integer between % and %.".format(indexMin, indexMax)).throw;
-    };
+    this.validateSetupIndex(setupIndex);
 
     command.message = [90, 2, 2] ++ cl ++ [setupIndex];
+    this.serialHandler.write(command);
+  }
+
+  setSetup { |setupIndex|
+    var command = this.commands.at('SET_SETUP').value;
+    var cl = [0, 1];
+
+    this.validateSetupIndex(setupIndex);
+
+    command.message = [90, 2, 3] ++ cl ++ [setupIndex];
     this.serialHandler.write(command);
   }
 
   setSetupName { |setupIndex, setupName|
     var command = this.commands.at('SET_SETUP_NAME').value;
     var cl = [0, 14];
-    var formattedName = setupName.toNullTerminatedASCIIArray();
+    var formattedName;
 
+    this.validateSetupIndex(setupIndex);
+
+    formattedName = setupName.toNullTerminatedASCIIArray();
     command.message = [90, 2, 4] ++ cl ++ [setupIndex] ++ formattedName;
-
     this.writeConfigUpdate(command);
   }
 
   getKnobControlConfig { |setupIndex, controlIndex|
     var command = this.commands.at('GET_KNOB_CONTROL_CONFIG').value;
     var cl = [0, 2];
+
+    this.validateSetupIndex(setupIndex);
+
     command.message = [90, 2, 5] ++ cl ++ [setupIndex, controlIndex];
     this.logger.logInfo(command.message);
     this.serialHandler.write(command);
@@ -348,6 +367,16 @@ RotoControl {
     this.serialHandler.writeGroup([startCmd, command, endCmd]);
   }
 
+  validateSetupIndex { |setupIndex|
+    var indexMin = 0;
+    var indexMax = 63;
+
+    // SI: 00 - 3F
+    if (setupIndex.isInteger.not or: {setupIndex < indexMin} or: {setupIndex > indexMax}) {
+      Error("setupIndex must be an integer between % and %.".format(indexMin, indexMax)).throw;
+    };
+  }
+
   setControls {|knobs, switches|
     if (knobs.notNil) {
       if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) }) {
@@ -372,14 +401,10 @@ RotoControl {
 
   clearMidiSetup {|setupIndex|
     var command = this.commands.at('CLEAR_MIDI_SETUP').value;
-    var indexMin = 0;
-    var indexMax = 63;
     var message;
     var cl = [0, 1];
 
-    if (setupIndex.isInteger.not or: {setupIndex < indexMin} or: {setupIndex > indexMax}) {
-      Error("setupIndex must be an integer between % and %.".format(indexMin, indexMax)).throw;
-    };
+    this.validateSetupIndex(setupIndex);
 
     message = [90, 2, 10] ++ cl ++ [setupIndex];
 
