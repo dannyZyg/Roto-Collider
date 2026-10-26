@@ -33,8 +33,8 @@
 //   ]
 // );
 // ~bank[\trig].action = { |value| if (value > 0) { Synth(\kick) } };
-// ~rotoControl.setBank(~bank);
-// ~bank.listen(~rotoMIDIHandler);
+// ~bank.cutoff  // same as ~bank[\cutoff]
+// ~rotoControl.setBank(~bank);  // sends the configs and starts listening for MIDI
 RotoBank {
   const maxControls = 32;
   const defaultKeys = #[\colour, \ledOnColour, \ledOffColour];
@@ -84,6 +84,10 @@ RotoBank {
     this.params.do { |param|
       if (lookup[param.key].notNil) { Error("RotoBank: duplicate key %".format(param.key)).throw };
       lookup[param.key] = param;
+      // Keys are also reachable as methods (bank.decay), so they can't shadow real ones
+      if (this.respondsTo(param.key)) {
+        Error("RotoBank: key % clashes with a RotoBank method, choose another key".format(param.key)).throw;
+      };
     };
 
     if ((knobParams.collect(_.cc).asSet & switchParams.collect(_.cc).asSet).notEmpty) {
@@ -210,6 +214,11 @@ RotoBank {
 
   at { |key| ^lookup[key] }
 
+  // bank.cutoff is bank[\cutoff], so editors can complete keys like an Event's
+  doesNotUnderstand { |selector ... args|
+    ^lookup[selector] ?? { super.doesNotUnderstand(selector, *args) };
+  }
+
   params { ^knobParams ++ switchParams }
 
   keys { ^this.params.collect(_.key) }
@@ -228,6 +237,11 @@ RotoBank {
   listen { |argHandler|
     handler = argHandler;
     this.params.do(_.listen(handler));
+  }
+
+  unlisten {
+    this.params.do(_.unlisten);
+    handler = nil;
   }
 
   free {
