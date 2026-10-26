@@ -216,15 +216,17 @@ NotificationDecoder {
   }
 }
 
-GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
+// 3.5 GET KNOB CONTROL CONFIG and 3.6 GET SWITCH CONTROL CONFIG share a layout:
+// A5 <RC SI CI CM CC CP NA:2 MN:2 MX:2 CN:0D CS x x x HS SN:10*0D>
+// Only the three bytes after CS differ (knob: HM IP1 IP2, switch: LN LF HM); subclasses decode those.
+GetControlConfigResponseDecoder : GenericResponseDecoder {
   const nameLength = 13;
   const maxHapticSteps = 16; // HS max is 0x10
 
   var <data;
   var <setup, <control, <controlMode, <channel, <param;
   var <nrpnAddress, <minValue, <maxValue, <name;
-  var <colour, <hapticMode, <indentPosition1, <indentPosition2;
-  var <hapticSteps, <hapticStepNames;
+  var <colour, <hapticSteps, <hapticStepNames;
   var <>multiLine;
 
   *new { |multiLine = false|
@@ -243,7 +245,7 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
 
     if (receivedBytes == numExpectedBytes) {
       this.parseData;
-      this.postConfig(true);
+      this.postConfig;
     };
   }
 
@@ -251,7 +253,7 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
     // Indices are into data, i.e. the response with A5 and RC stripped
     setup           = data[0];
     control         = data[1];
-    // Modes are decoded to the same symbols RotoKnob takes; unknown bytes are kept as numbers
+    // Modes are decoded to the same symbols RotoKnob/RotoSwitch take; unknown bytes are kept as numbers
     controlMode     = ControlMode.fromCode(data[2]) ?? { data[2] };
     channel         = data[3];
     param           = data[4];
@@ -260,9 +262,7 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
     maxValue        = this.combineMSBLSB(data[9], data[10]);
     name            = String.fromNullTerminatedASCIIArray(data.copyRange(11, 11 + nameLength - 1));
     colour          = data[24];
-    hapticMode      = RotoKnobHapticMode.fromCode(data[25]) ?? { data[25] };
-    indentPosition1 = data[26];
-    indentPosition2 = data[27];
+    this.parseTypeBytes(data[25], data[26], data[27]);
     hapticSteps     = data[28];
 
     // SN is always 16 names long; only the first HS are meaningful
@@ -270,6 +270,21 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
       var start = 29 + (i * nameLength);
       String.fromNullTerminatedASCIIArray(data.copyRange(start, start + nameLength - 1));
     };
+  }
+
+  // Decodes the three control-type specific bytes after CS
+  parseTypeBytes { |a, b, c|
+    ^this.subclassResponsibility(thisMethod);
+  }
+
+  // [label, value, ...] pairs for the control-type specific fields, shown after colour
+  typeFields {
+    ^this.subclassResponsibility(thisMethod);
+  }
+
+  // e.g. "Knob Config"
+  title {
+    ^this.subclassResponsibility(thisMethod);
   }
 
   combineMSBLSB { |msb, lsb|
@@ -288,9 +303,8 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
       "min", minValue,
       "max", maxValue,
       "name", name.quote,
-      "colour", colour,
-      "hapticMode", hapticMode,
-      "indents", [indentPosition1, indentPosition2],
+      "colour", colour
+    ] ++ this.typeFields ++ [
       "hapticSteps", hapticSteps,
       "stepNames", hapticStepNames.collect(_.quote)
     ];
@@ -299,10 +313,48 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
     multiLine = multiLine ? this.multiLine;
 
     if (multiLine) {
-      ("Knob Config:\n" ++ pairs.collect { |pair| "  " ++ pair }.join("\n")).postln;
+      (this.title ++ ":\n" ++ pairs.collect { |pair| "  " ++ pair }.join("\n")).postln;
     } {
-      ("Knob Config: " ++ pairs.join(" ")).postln;
+      (this.title ++ ": " ++ pairs.join(" ")).postln;
     };
+  }
+}
+
+// HM IP1 IP2
+GetKnobControlConfigResponseDecoder : GetControlConfigResponseDecoder {
+  var <hapticMode, <indentPosition1, <indentPosition2;
+
+  parseTypeBytes { |hm, ip1, ip2|
+    hapticMode      = RotoKnobHapticMode.fromCode(hm) ?? { hm };
+    indentPosition1 = ip1;
+    indentPosition2 = ip2;
+  }
+
+  typeFields {
+    ^["hapticMode", hapticMode, "indents", [indentPosition1, indentPosition2]];
+  }
+
+  title {
+    ^"Knob Config";
+  }
+}
+
+// LN LF HM
+GetSwitchControlConfigResponseDecoder : GetControlConfigResponseDecoder {
+  var <ledOnColour, <ledOffColour, <hapticMode;
+
+  parseTypeBytes { |ln, lf, hm|
+    ledOnColour  = ln;
+    ledOffColour = lf;
+    hapticMode   = RotoSwitchHapticMode.fromCode(hm) ?? { hm };
+  }
+
+  typeFields {
+    ^["ledOnColour", ledOnColour, "ledOffColour", ledOffColour, "hapticMode", hapticMode];
+  }
+
+  title {
+    ^"Switch Config";
   }
 }
 

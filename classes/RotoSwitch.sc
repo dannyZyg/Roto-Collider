@@ -54,9 +54,18 @@ RotoSwitch {
       name, colour, ledOnColour, ledOffColour
       |
     ^this.new(
-      setup: setup, control: control, controlMode: controlMode, channel: channel,
-      param: param, nrpnAddress: nrpnAddress, minValue: minValue, maxValue: maxValue,
-      name: name, colour: colour, ledOnColour: ledOnColour, ledOffColour: ledOffColour,
+      setup: setup,
+      control: control,
+      controlMode: controlMode,
+      channel: channel,
+      param: param,
+      nrpnAddress: nrpnAddress,
+      minValue: minValue,
+      maxValue: maxValue,
+      name: name,
+      colour: colour,
+      ledOnColour: ledOnColour,
+      ledOffColour: ledOffColour,
       hapticMode: \push
     );
   }
@@ -67,10 +76,20 @@ RotoSwitch {
       name, colour, ledOnColour, ledOffColour, hapticStepNames
       |
     ^this.new(
-      setup: setup, control: control, controlMode: controlMode, channel: channel,
-      param: param, nrpnAddress: nrpnAddress, minValue: minValue, maxValue: maxValue,
-      name: name, colour: colour, ledOnColour: ledOnColour, ledOffColour: ledOffColour,
-      hapticMode: \toggle, hapticStepNames: hapticStepNames
+      setup: setup,
+      control: control,
+      controlMode: controlMode,
+      channel: channel,
+      param: param,
+      nrpnAddress: nrpnAddress,
+      minValue: minValue,
+      maxValue: maxValue,
+      name: name,
+      colour: colour,
+      ledOnColour: ledOnColour,
+      ledOffColour: ledOffColour,
+      hapticMode: \toggle,
+      hapticStepNames: hapticStepNames
     );
   }
 
@@ -236,7 +255,8 @@ RotoSwitch {
     // CI = Control index: 00 – 1F
     // CM = Control Mode: CC-7BIT (00), CC-14BIT (01), NRPN-7BIT (02), NRPN-14-BIT (03), PROGRAM CHANGE (04), NOTE (05)
     // CC = Control channel: 01 - 10
-    // CP = Control Mode is CC/NRPN: Control param
+    // CP = Control Mode is CC: Control param
+    // Control Mode is NRPN: Unused, set to FF
     // Control Mode is PROGRAM CHANGE: Program number
     // Control Mode is NOTE: Note value
     // NA = Control Mode is NRPN: NRPN address
@@ -264,7 +284,7 @@ RotoSwitch {
 
     cm = ControlMode.toCode(this.controlMode);
     cc = this.channel;
-    cp = this.param;
+    cp = if (ControlMode.isNRPN(controlMode)) { 255 } { this.param };
 
     na = if (ControlMode.isNRPN(controlMode)) {
       this.getMSBLSB(this.nrpnAddress)

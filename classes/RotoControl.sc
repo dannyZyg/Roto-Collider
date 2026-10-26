@@ -119,6 +119,14 @@ RotoControl {
           responseDecoder: GetKnobControlConfigResponseDecoder(multiLine: true)
         )
       },
+      'GET_SWITCH_CONTROL_CONFIG' -> {
+        RotoCommand.new(
+          name: "GET SWITCH CONTROL CONFIG",
+          code: "3.6",
+          message: nil,
+          responseDecoder: GetSwitchControlConfigResponseDecoder(multiLine: true)
+        )
+      },
       'SET_KNOB_CONTROL_CONFIG' -> {
         RotoCommand.new(
           name: "SET KNOB CONTROL CONFIG",
@@ -369,6 +377,17 @@ RotoControl {
 
     command.message = [90, 2, 5] ++ cl ++ [setupIndex, controlIndex];
     this.logger.logInfo(command.message);
+    this.serialHandler.write(command);
+  }
+
+  getSwitchControlConfig { |setupIndex, controlIndex|
+    var command = this.commands.at('GET_SWITCH_CONTROL_CONFIG').value;
+    var cl = [0, 2];
+
+    this.validateSetupIndex(setupIndex);
+    this.validateControlIndex(controlIndex);
+
+    command.message = [90, 2, 6] ++ cl ++ [setupIndex, controlIndex];
     this.serialHandler.write(command);
   }
 
