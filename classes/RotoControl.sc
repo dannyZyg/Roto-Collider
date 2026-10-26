@@ -20,7 +20,7 @@ RotoControl {
   }
 
   *new { |port|
-    port = this.findRotoControlPort.();
+    port = port ?? { this.findRotoControlPort };
     ^super.new.init(port);
   }
 
