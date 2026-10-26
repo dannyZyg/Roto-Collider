@@ -226,7 +226,7 @@ GetControlConfigResponseDecoder : GenericResponseDecoder {
   var <data;
   var <setup, <control, <controlMode, <channel, <param;
   var <nrpnAddress, <minValue, <maxValue, <name;
-  var <colour, <hapticSteps, <hapticStepNames;
+  var <colour, <numSteps, <steps;
   var <>multiLine;
 
   *new { |multiLine = false|
@@ -263,10 +263,10 @@ GetControlConfigResponseDecoder : GenericResponseDecoder {
     name            = String.fromNullTerminatedASCIIArray(data.copyRange(11, 11 + nameLength - 1));
     colour          = data[24];
     this.parseTypeBytes(data[25], data[26], data[27]);
-    hapticSteps     = data[28];
+    numSteps        = data[28];
 
     // SN is always 16 names long; only the first HS are meaningful
-    hapticStepNames = hapticSteps.min(maxHapticSteps).collect { |i|
+    steps           = numSteps.min(maxHapticSteps).collect { |i|
       var start = 29 + (i * nameLength);
       String.fromNullTerminatedASCIIArray(data.copyRange(start, start + nameLength - 1));
     };
@@ -305,8 +305,8 @@ GetControlConfigResponseDecoder : GenericResponseDecoder {
       "name", name.quote,
       "colour", colour
     ] ++ this.typeFields ++ [
-      "hapticSteps", hapticSteps,
-      "stepNames", hapticStepNames.collect(_.quote)
+      "numSteps", numSteps,
+      "steps", steps.collect(_.quote)
     ];
     var pairs = fields.clump(2).collect { |pair| pair[0] ++ "=" ++ pair[1].asString };
 

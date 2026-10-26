@@ -5,7 +5,7 @@ RotoSwitch {
   var <>setup, <>control, <>controlMode, <>channel;
   var <>param, <>nrpnAddress, <>minValue, <>maxValue;
   var <>name, <>colour, <>ledOnColour, <>ledOffColour, <>hapticMode;
-  var <>hapticStepNames;
+  var <>steps;
   var <>logger;
 
   // *new method with explicit arguments and default values
@@ -24,7 +24,7 @@ RotoSwitch {
       ledOnColour,
       ledOffColour,
       hapticMode,
-      hapticStepNames
+      steps
       |
     // Create an Event from the passed arguments
     var args = (
@@ -41,7 +41,7 @@ RotoSwitch {
       ledOnColour: ledOnColour,
       ledOffColour: ledOffColour,
       hapticMode: hapticMode,
-      hapticStepNames: hapticStepNames
+      steps: steps
     );
     ^super.new.init(args)
   }
@@ -73,7 +73,7 @@ RotoSwitch {
   *toggle {
     |
       setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
-      name, colour, ledOnColour, ledOffColour, hapticStepNames
+      name, colour, ledOnColour, ledOffColour, steps
       |
     ^this.new(
       setup: setup,
@@ -89,7 +89,7 @@ RotoSwitch {
       ledOnColour: ledOnColour,
       ledOffColour: ledOffColour,
       hapticMode: \toggle,
-      hapticStepNames: hapticStepNames
+      steps: steps
     );
   }
 
@@ -114,7 +114,7 @@ RotoSwitch {
     ledOnColour      = args.at(\ledOnColour)      ?? 0;
     ledOffColour     = args.at(\ledOffColour)     ?? 0;
     hapticMode       = args.at(\hapticMode)       ?? \push;
-        hapticStepNames  = args.at(\hapticStepNames)  ?? [];
+    steps            = args.at(\steps)            ?? [];
 
     // Validation
     ControlMode.validate(controlMode, "RotoSwitch.new: controlMode");
@@ -172,22 +172,22 @@ RotoSwitch {
       };
     };
 
-        if ((hapticStepNames != []) and: (hapticMode != \toggle)) {
-            this.logger.logError("RotoSwitch.new: Haptic step names can only be provided for hapticMode \\toggle");
+        if ((steps != []) and: (hapticMode != \toggle)) {
+            this.logger.logError("RotoSwitch.new: Steps can only be provided for hapticMode \\toggle");
         };
 
     if (hapticMode == \toggle) {
-      // HS: 00 for a plain two-position toggle with no step names, otherwise 02-10
-      if ((hapticStepNames.size == 1) or: (hapticStepNames.size > 16)) {
+      // HS: 00 for a plain two-position toggle with no steps, otherwise 02-10
+      if ((steps.size == 1) or: (steps.size > 16)) {
         this.logger.logError(
-          "RotoSwitch.new: hapticMode \\toggle takes either no haptic step names or 2 to 16"
+          "RotoSwitch.new: hapticMode \\toggle takes either no steps or 2 to 16"
         );
       };
 
-      hapticStepNames.do { |name, i|
+      steps.do { |name, i|
         if (name.isKindOf(String).not) {
           this.logger.logError(
-            "RotoSwitch.new: All hapticStepNames must be strings (element at control " ++ i.asString ++ " is not a string)."
+            "RotoSwitch.new: All steps must be strings (element at control " ++ i.asString ++ " is not a string)."
           );
         };
       };
@@ -236,11 +236,11 @@ RotoSwitch {
     ^ [msb, lsb];
   }
 
-  hapticStepNamesToBytes {
+  stepsToBytes {
     // Concatonates all of the haptic name steps as truncated ASCII arrays
     var bytes = List.new();
 
-    this.hapticStepNames.do { |name|
+    this.steps.do { |name|
       bytes = bytes ++ name.toNullTerminatedASCIIArray();
     };
 
@@ -276,7 +276,7 @@ RotoSwitch {
     var start = [90, 2, 8];
     var cl, si, ci, cm, cc, cp, na, mn, mx, cn, cs, ln, lf, hm, hs, sn;
 
-    hs = this.hapticStepNames.size;
+    hs = this.steps.size;
     cl = this.getMSBLSB(29 + (hs * 13));
 
     si = this.setup;
@@ -304,7 +304,7 @@ RotoSwitch {
     lf = this.ledOffColour;
     hm = RotoSwitchHapticMode.toCode(this.hapticMode);
 
-        sn = if (this.hapticMode == \toggle) { this.hapticStepNamesToBytes() } { [] };
+        sn = if (this.hapticMode == \toggle) { this.stepsToBytes() } { [] };
 
     // Combine all the elements, both lists and individual values can be joined
     message = start ++ cl ++ [si, ci, cm, cc, cp] ++ na ++ mn ++ mx ++ cn ++ [cs, ln, lf, hm, hs] ++ sn;

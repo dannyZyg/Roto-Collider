@@ -5,7 +5,7 @@ RotoKnob {
   var <>setup, <>control, <>controlMode, <>channel;
   var <>param, <>nrpnAddress, <>minValue, <>maxValue;
   var <>name, <>colour, <>hapticMode;
-  var <>indentPosition1, <>indentPosition2, <>hapticStepNames;
+  var <>indentPosition1, <>indentPosition2, <>steps;
   var <>logger;
 
   // *new method with explicit arguments and default values
@@ -24,7 +24,7 @@ RotoKnob {
       hapticMode,
       indentPosition1,
       indentPosition2,
-      hapticStepNames
+      steps
       |
     // Create an Event from the passed arguments
     var args = (
@@ -41,7 +41,7 @@ RotoKnob {
       hapticMode: hapticMode,
       indentPosition1: indentPosition1,
       indentPosition2: indentPosition2,
-      hapticStepNames: hapticStepNames
+      steps: steps
     );
     ^super.new.init(args)
   }
@@ -73,7 +73,7 @@ RotoKnob {
   *step {
     |
       setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
-      name, colour, hapticStepNames
+      name, colour, steps
       |
     ^this.new(
       setup: setup,
@@ -87,7 +87,7 @@ RotoKnob {
       name: name,
       colour: colour,
       hapticMode: \step,
-      hapticStepNames: hapticStepNames
+      steps: steps
     );
   }
 
@@ -134,7 +134,7 @@ RotoKnob {
     // ROTO-SETUP stores centre-indent knobs with both indents at 64 (0x40) rather than unused (0xFF)
     indentPosition1  = args.at(\indentPosition1)  ?? { this.defaultIndentPosition };
     indentPosition2  = args.at(\indentPosition2)  ?? { this.defaultIndentPosition };
-        hapticStepNames  = args.at(\hapticStepNames)  ?? [];
+    steps            = args.at(\steps)            ?? [];
 
     // Validation
     ControlMode.validate(controlMode, "RotoKnob.new: controlMode");
@@ -207,26 +207,26 @@ RotoKnob {
       };
     };
 
-        if ((hapticStepNames != []) and: (hapticMode != \step)) {
-            this.logger.logError("RotoKnob.new: Haptic step names can only be provided for hapticMode \\step");
+        if ((steps != []) and: (hapticMode != \step)) {
+            this.logger.logError("RotoKnob.new: Steps can only be provided for hapticMode \\step");
         };
 
     if (hapticMode == \step) {
-      if (hapticStepNames.size < 2) {
+      if (steps.size < 2) {
         this.logger.logError(
-          "RotoKnob.new: You must provide at least 2 haptic step names for hapticMode \\step"
+          "RotoKnob.new: You must provide at least 2 steps for hapticMode \\step"
         );
       };
-      if (hapticStepNames.size > 16) {
+      if (steps.size > 16) {
         this.logger.logError(
-          "RotoKnob.new: You must provide no more than 16 haptic step names for hapticMode \\step"
+          "RotoKnob.new: You must provide no more than 16 steps for hapticMode \\step"
         );
       };
 
-      hapticStepNames.do { |name, i|
+      steps.do { |name, i|
         if (name.isKindOf(String).not) {
           this.logger.logError(
-            "RotoKnob.new: All hapticStepNames must be strings (element at control " ++ i.asString ++ " is not a string)."
+            "RotoKnob.new: All steps must be strings (element at control " ++ i.asString ++ " is not a string)."
           );
         };
       };
@@ -272,11 +272,11 @@ RotoKnob {
     ^ [msb, lsb];
   }
 
-  hapticStepNamesToBytes {
+  stepsToBytes {
     // Concatonates all of the haptic name steps as truncated ASCII arrays
     var bytes = List.new();
 
-    this.hapticStepNames.do { |name|
+    this.steps.do { |name|
       bytes = bytes ++ name.toNullTerminatedASCIIArray();
     };
 
@@ -308,7 +308,7 @@ RotoKnob {
     var start = [90, 2, 7];
     var cl, si, ci, cm, cc, cp, na, mn, mx, cn, cs, hm, ip1, ip2, hs, sn;
 
-    cl = this.getMSBLSB(29 + (this.hapticStepNames.size * 13));
+    cl = this.getMSBLSB(29 + (this.steps.size * 13));
 
     si = this.setup;
     ci = this.control;
@@ -327,8 +327,8 @@ RotoKnob {
     ip1 = this.indentPosition1;
     ip2 = this.indentPosition2;
 
-    hs = this.hapticStepNames.size;
-        sn = if (this.hapticMode == \step) { this.hapticStepNamesToBytes() } { [] };
+    hs = this.steps.size;
+        sn = if (this.hapticMode == \step) { this.stepsToBytes() } { [] };
 
     // Combine all the elements, both lists and individual values can be joined
     message = start ++ cl ++ [si, ci, cm, cc, cp] ++ na ++ mn ++ mx ++ cn ++ [cs, hm, ip1, ip2, hs] ++ sn;
