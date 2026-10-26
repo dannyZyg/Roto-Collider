@@ -61,6 +61,36 @@ GenericResponseDecoder {
   }
 }
 
+// 3.1 GET CURRENT SETUP and 3.2 GET SETUP share a response: A5 <RC SI SN:0D>
+GetSetupResponseDecoder : GenericResponseDecoder {
+  const nameLength = 13;
+
+  var <setupIndex, <setupName;
+  var nameBytes;
+
+  *new {
+    // A5 + RC + SI + 13-byte name = 16 bytes
+    ^super.new(numExpectedBytes: 3 + nameLength);
+  }
+
+  init { |numBytes|
+    super.init(numBytes);
+    nameBytes = List.new;
+  }
+
+  parseAdditionalByte { |byte|
+    case
+      { receivedBytes == 3 } { setupIndex = byte }
+      { receivedBytes > 3 } {
+        nameBytes.add(byte);
+        if (receivedBytes == numExpectedBytes) {
+          setupName = String.fromNullTerminatedASCIIArray(nameBytes);
+          ("MIDI Setup: " ++ setupIndex ++ " " ++ setupName.quote).postln;
+        };
+      };
+  }
+}
+
 GetFirmwareVersionResponseDecoder : GenericResponseDecoder {
   var <vx, <vy, <vz, <gitCommit;
 
@@ -187,25 +217,6 @@ NotificationDecoder {
 }
 
 GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
-  //A5 <RC SI CI CM CC CP NA:2 MN:2 MX:2 CN:0D CS HM IP1 IP2 HS SN:10*0D>
-  //RC = Response code: SUCCESS (00), ERROR (all other values)
-  //SI = Setup index: 00 – 3F
-  //CI = Control index: 00 - 1F
-  //CM = Control Mode: CC-7BIT (00), CC-14BIT (01), NRPN-7BIT (02), NRPN-14-BIT (03)
-  //CC = Control channel: 01 - 10
-  //CP = Control param
-  //NA = Control Mode is NRPN: NRPN address
-  //All other Control Modes this is unused, set to 0000
-  //MN = Min value, set the MSB to 00 for 7-BIT mode
-  //MX = Max value, set the MSB to 00 for 7-BIT mode
-  //CN = Control name: 0D-byte NULL terminated ASCII string, padded with 00s if needed
-  //CS = Colour scheme: 00 – 52 (see Appendix A)
-  //HM = Haptic mode: KNOB_300 (00), KNOB_N_STEP (01), KNOB_300_CENTRE_INDENT (02)
-  //IP1 = Indent position 1: 00 – 7F, FF if unused, only applies for KNOB_300
-  //IP2 = Indent position 2: 00 – 7F, FF if unused, only applies for KNOB_300
-  //HS = Haptic steps: 02 - 10, only applies for KNOB_N_STEP
-  //SN = An array of 0x10 (16) x 0D-byte NULL terminated ASCII strings, each string padded with 00s if needed
-
   const nameLength = 13;
   const maxHapticSteps = 16; // HS max is 0x10
 
@@ -247,7 +258,7 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
     nrpnAddress     = this.combineMSBLSB(data[5], data[6]);
     minValue        = this.combineMSBLSB(data[7], data[8]);
     maxValue        = this.combineMSBLSB(data[9], data[10]);
-    name            = this.bytesToString(data.copyRange(11, 11 + nameLength - 1));
+    name            = String.fromNullTerminatedASCIIArray(data.copyRange(11, 11 + nameLength - 1));
     colour          = data[24];
     hapticMode      = RotoKnobHapticMode.fromCode(data[25]) ?? { data[25] };
     indentPosition1 = data[26];
@@ -257,18 +268,12 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
     // SN is always 16 names long; only the first HS are meaningful
     hapticStepNames = hapticSteps.min(maxHapticSteps).collect { |i|
       var start = 29 + (i * nameLength);
-      this.bytesToString(data.copyRange(start, start + nameLength - 1));
+      String.fromNullTerminatedASCIIArray(data.copyRange(start, start + nameLength - 1));
     };
   }
 
   combineMSBLSB { |msb, lsb|
     ^(msb << 8) | lsb;
-  }
-
-  bytesToString { |bytes|
-    // Stop at the first NULL terminator
-    var end = bytes.indexOf(0) ?? { bytes.size };
-    ^String.newFrom(bytes.keep(end).collect(_.asAscii));
   }
 
   // multiLine: true posts one field per line; nil falls back to the instance's multiLine setting

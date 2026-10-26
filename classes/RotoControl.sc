@@ -71,6 +71,22 @@ RotoControl {
           responseDecoder: GenericResponseDecoder()
         )
       },
+      'GET_CURRENT_SETUP' -> {
+        RotoCommand.new(
+          name: "GET CURRENT SETUP",
+          code: "3.1",
+          message: [90, 2, 1, 0, 0],
+          responseDecoder: GetSetupResponseDecoder()
+        )
+      },
+      'GET_SETUP' -> {
+        RotoCommand.new(
+          name: "GET SETUP",
+          code: "3.2",
+          message: nil,
+          responseDecoder: GetSetupResponseDecoder()
+        )
+      },
       'SET_SETUP_NAME' -> {
         RotoCommand.new(
           name: "SET SETUP NAME",
@@ -257,6 +273,25 @@ RotoControl {
 
   endConfigUpdate {
     var command = this.commands.at('END_CONFIG_UPDATE').value;
+    this.serialHandler.write(command);
+  }
+
+  getCurrentSetup {
+    var command = this.commands.at('GET_CURRENT_SETUP').value;
+    this.serialHandler.write(command);
+  }
+
+  getSetup { |setupIndex|
+    var command = this.commands.at('GET_SETUP').value;
+    var indexMin = 0;
+    var indexMax = 63;
+    var cl = [0, 1];
+
+    if (setupIndex.isInteger.not or: {setupIndex < indexMin} or: {setupIndex > indexMax}) {
+      Error("setupIndex must be an integer between % and %.".format(indexMin, indexMax)).throw;
+    };
+
+    command.message = [90, 2, 2] ++ cl ++ [setupIndex];
     this.serialHandler.write(command);
   }
 

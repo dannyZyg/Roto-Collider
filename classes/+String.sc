@@ -18,4 +18,11 @@
 
     ^ byteList;
   }
+
+  // Inverse of toNullTerminatedASCIIArray: decodes a NULL terminated, 00-padded ASCII field
+  *fromNullTerminatedASCIIArray { |bytes|
+    // Stop at the first NULL terminator
+    var end = bytes.indexOf(0) ?? { bytes.size };
+    ^this.newFrom(bytes.keep(end).collect(_.asAscii));
+  }
 }
