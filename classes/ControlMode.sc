@@ -1,40 +1,23 @@
-ControlMode {
-  const <cc7Bit = 0;
-  const <cc14Bit = 1;
-  const <nrpn7Bit = 2;
-  const <nrpn14Bit = 3;
-  const <programChange = 4;
-  const <note = 5;
-
-  *isCC {
-    arg val;
-
-    if ((val == cc7Bit) or: (val == cc14Bit)) {^true};
-
-    ^false;
+// CM byte: CC-7BIT (00), CC-14BIT (01), NRPN-7BIT (02), NRPN-14-BIT (03), PROGRAM CHANGE (04), NOTE (05)
+// Knobs only support the first four.
+ControlMode : RotoEnum {
+  *symbols {
+    ^#[\cc7, \cc14, \nrpn7, \nrpn14, \programChange, \note];
   }
 
-  *isNRPN {
-    arg val;
-
-    if ((val == nrpn7Bit) or: (val == nrpn14Bit)) {^true};
-
-    ^false;
+  *isCC { |mode|
+    ^(mode == \cc7) or: { mode == \cc14 };
   }
 
-  *is7Bit {
-    arg val;
-
-    if ((val == cc7Bit) or: (val == nrpn7Bit)) {^true};
-
-    ^false;
+  *isNRPN { |mode|
+    ^(mode == \nrpn7) or: { mode == \nrpn14 };
   }
 
-  *is14Bit {
-    arg val;
+  *is7Bit { |mode|
+    ^(mode == \cc7) or: { mode == \nrpn7 };
+  }
 
-    if ((val == cc14Bit) or: (val == nrpn14Bit)) {^true};
-
-    ^false;
+  *is14Bit { |mode|
+    ^(mode == \cc14) or: { mode == \nrpn14 };
   }
 }

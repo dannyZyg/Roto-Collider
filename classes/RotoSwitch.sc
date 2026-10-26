@@ -56,7 +56,7 @@ RotoSwitch {
 
     setup            = args.at(\setup)            ?? 0;
     control          = args.at(\control)          ?? 0;
-    controlMode      = args.at(\controlMode)      ?? ControlMode.cc7Bit;
+    controlMode      = args.at(\controlMode)      ?? \cc7;
     channel          = args.at(\channel)          ?? 1;
     param            = args.at(\param)            ?? 0;
     nrpnAddress      = args.at(\nrpnAddress)      ?? 0;
@@ -66,10 +66,13 @@ RotoSwitch {
     colour           = args.at(\colour)           ?? 0;
     ledOnColour      = args.at(\ledOnColour)      ?? 0;
     ledOffColour     = args.at(\ledOffColour)     ?? 0;
-    hapticMode       = args.at(\hapticMode)       ?? RotoSwitchHapticMode.push;
+    hapticMode       = args.at(\hapticMode)       ?? \push;
         hapticStepNames  = args.at(\hapticStepNames)  ?? [];
 
     // Validation
+    ControlMode.validate(controlMode, "RotoSwitch.new: controlMode");
+    RotoSwitchHapticMode.validate(hapticMode, "RotoSwitch.new: hapticMode");
+
     if ((setup < 0) or: (setup > 63)) {
       this.logger.logError("RotoSwitch.new: setup must be between 0 and 63 (inclusive).");
     };
@@ -82,21 +85,13 @@ RotoSwitch {
       this.logger.logError("RotoSwitch.new: channel must be between 1 and 16 (inclusive).");
     };
 
-    if ((controlMode < ControlMode.cc7Bit) or: (controlMode > ControlMode.note)) {
-      this.logger.logError(
-        "RotoSwitch.new: ControlMode must be between 0 and 5 (inclusive) - see ControlMode class"
-      );
-    };
-
     if ((ControlMode.isCC(controlMode)) and: (nrpnAddress != 0)) {
       this.logger.logError(
-        "RotoSwitch.new: If controlMode is cc7Bit or cc14Bit, nrpnAddress must be 0."
+        "RotoSwitch.new: If controlMode is \\cc7 or \\cc14, nrpnAddress must be 0."
       );
     };
 
-    if (
-      (ControlMode.isNRPN(controlMode)) and: ((controlMode == ControlMode.programChange) or: (controlMode == ControlMode.note))
-    ) {
+    if (((controlMode == \programChange) or: (controlMode == \note)) and: (nrpnAddress != 0)) {
       this.logger.logError(
         "RotoSwitch.new: nrpnAddress is not applicable for programChange or note modes."
       );
@@ -130,25 +125,19 @@ RotoSwitch {
       };
     };
 
-        if ((hapticStepNames != []) and: (hapticMode != RotoSwitchHapticMode.toggle)) {
-            this.logger.logError("RotoSwitch.new: Haptic step names can only be provided for RotoSwitchHapticMode.toggle [" ++ RotoSwitchHapticMode.toggle ++ "]");
+        if ((hapticStepNames != []) and: (hapticMode != \toggle)) {
+            this.logger.logError("RotoSwitch.new: Haptic step names can only be provided for hapticMode \\toggle");
         };
 
-    if ((hapticMode < RotoSwitchHapticMode.push) or: (hapticMode > RotoSwitchHapticMode.toggle)) {
-      this.logger.logError(
-        "RotoSwitch.new: RotoSwitchHapticMode must be between 0 and 1 (inclusive) - see RotoSwitchHapticMode class"
-      );
-    };
-
-    if (hapticMode == RotoSwitchHapticMode.toggle) {
+    if (hapticMode == \toggle) {
       if (hapticStepNames.size < 2) {
         this.logger.logError(
-          "RotoSwitch.new: You must provide at least 2 haptic step names for RotoSwitchHapticMode.toggle [" ++ RotoSwitchHapticMode.toggle ++ "]"
+          "RotoSwitch.new: You must provide at least 2 haptic step names for hapticMode \\toggle"
         );
       };
       if (hapticStepNames.size > 16) {
         this.logger.logError(
-          "RotoSwitch.new: You must provide no more than 16 haptic step names for RotoSwitchHapticMode.toggle [" ++ RotoSwitchHapticMode.toggle ++ "]"
+          "RotoSwitch.new: You must provide no more than 16 haptic step names for hapticMode \\toggle"
         );
       };
 
@@ -249,14 +238,14 @@ RotoSwitch {
     si = this.setup;
     ci = this.control;
 
-    cm = this.controlMode;
+    cm = ControlMode.toCode(this.controlMode);
     cc = this.channel;
     cp = this.param;
 
     na = if (ControlMode.isNRPN(controlMode)) {
       this.getMSBLSB(this.nrpnAddress)
     } {
-      if (controlMode == ControlMode.programChange) {
+      if (controlMode == \programChange) {
         [255, 255] // FFFF if no bank select
       } {
         [0, 0]
@@ -269,9 +258,9 @@ RotoSwitch {
     cs = this.colour;
     ln = this.ledOnColour;
     lf = this.ledOffColour;
-    hm = this.hapticMode;
+    hm = RotoSwitchHapticMode.toCode(this.hapticMode);
 
-        sn = if (this.hapticMode == RotoSwitchHapticMode.toggle) { this.hapticStepNamesToBytes() } { [] };
+        sn = if (this.hapticMode == \toggle) { this.hapticStepNamesToBytes() } { [] };
 
     // Combine all the elements, both lists and individual values can be joined
     message = start ++ cl ++ [si, ci, cm, cc, cp] ++ na ++ mn ++ mx ++ cn ++ [cs, ln, lf, hm, hs] ++ sn;

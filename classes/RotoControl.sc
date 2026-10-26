@@ -134,10 +134,10 @@ RotoControl {
     if (type == 1) {
       // 03: SET MODE — payload: [AM, PI]
       if (subType == 3) {
-        var mode = payload[0];
-        var pageIndex = payload[1] / 8;
+        var mode = RotoMode.fromCode(payload[0]) ?? { payload[0] };
+        var pageIndex = payload[1] div: 8;
         this.logger.logInfo(
-          "NOTIFICATION — SET MODE: mode=" ++ RotoMode.getModeAsString(mode)
+          "NOTIFICATION — SET MODE: mode=" ++ mode
             ++ " page=" ++ pageIndex
         );
         ^this;
@@ -219,26 +219,24 @@ RotoControl {
     var pageMultiple = 8;
     var maxPageIndex;
 
-    if ((mode != 0) and: (mode != 1) and: (mode != 2)) {
-      Error("mode must be a value of 0, 1 or 2!").throw;
-    };
+    RotoMode.validate(mode, "setMode: mode");
 
     // 8 controls per page: MIDI setups have 32 controls (CI 00-1F) = 4 pages,
     // PLUGINs have 64 (CI 00-3F) = 8 pages. MIX pages depend on the DAW's track
     // count, so only bound it so that PI (pageIndex * 8) fits in a byte.
     maxPageIndex = case
-      { mode == RotoMode.midi } { 3 }
-      { mode == RotoMode.plugin } { 7 }
+      { mode == \midi } { 3 }
+      { mode == \plugin } { 7 }
       { (255 / pageMultiple).floor.asInteger };
 
     if (pageIndex.isInteger.not or: { pageIndex < 0 } or: { pageIndex > maxPageIndex }) {
       Error(
         "pageIndex must be an integer between 0 and " ++ maxPageIndex
-          ++ " for " ++ RotoMode.getModeAsString(mode) ++ " mode"
+          ++ " for \\" ++ mode ++ " mode"
       ).throw;
     };
 
-    message = [90, 1, 3] ++ cl ++ [mode, pageIndex * pageMultiple];
+    message = [90, 1, 3] ++ cl ++ [RotoMode.toCode(mode), pageIndex * pageMultiple];
 
     command.message = message;
     this.serialHandler.write(command);

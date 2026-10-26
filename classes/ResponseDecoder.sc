@@ -97,10 +97,10 @@ GetModeResponseDecoder : GenericResponseDecoder {
 
   parseAdditionalByte { |byte|
     case
-      { receivedBytes == 3 } { mode = byte }
+      { receivedBytes == 3 } { mode = RotoMode.fromCode(byte) ?? { byte } }
       { receivedBytes == 4 } {
-        pageIndex = byte / 8;
-        ("RotoControl Mode: [ " ++ RotoMode.getModeAsString(mode) ++ " ] - Page Index : " ++ pageIndex).postln;
+        pageIndex = byte div: 8;
+        ("RotoControl Mode: [ " ++ mode ++ " ] - Page Index : " ++ pageIndex).postln;
       };
   }
 }
@@ -240,7 +240,8 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
     // Indices are into data, i.e. the response with A5 and RC stripped
     setup           = data[0];
     control         = data[1];
-    controlMode     = data[2];
+    // Modes are decoded to the same symbols RotoKnob takes; unknown bytes are kept as numbers
+    controlMode     = ControlMode.fromCode(data[2]) ?? { data[2] };
     channel         = data[3];
     param           = data[4];
     nrpnAddress     = this.combineMSBLSB(data[5], data[6]);
@@ -248,7 +249,7 @@ GetKnobControlConfigResponseDecoder : GenericResponseDecoder {
     maxValue        = this.combineMSBLSB(data[9], data[10]);
     name            = this.bytesToString(data.copyRange(11, 11 + nameLength - 1));
     colour          = data[24];
-    hapticMode      = data[25];
+    hapticMode      = RotoKnobHapticMode.fromCode(data[25]) ?? { data[25] };
     indentPosition1 = data[26];
     indentPosition2 = data[27];
     hapticSteps     = data[28];
