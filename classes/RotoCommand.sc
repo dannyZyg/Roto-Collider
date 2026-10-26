@@ -1,7 +1,9 @@
 RotoCommand {
     var <>name, <>code, <>message, <>responseDecoder;
+    var <>group;      // Commands sharing a group are aborted together if one fails (see SerialHandler.writeGroup)
+    var <>alwaysRun;  // If true, this command is still sent when its group is aborted (e.g. END CONFIG UPDATE)
 
     *new { |name = nil, code = nil, message = nil, responseDecoder = nil|
-        ^super.newCopyArgs(name, code, message, responseDecoder);
+        ^super.newCopyArgs(name, code, message, responseDecoder, nil, false);
     }
 }

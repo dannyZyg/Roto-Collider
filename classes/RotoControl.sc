@@ -1,284 +1,313 @@
 RotoControl {
-    const <supportedFirmwareVersion = '2.1.0';
-    const <serialAPIVersion = '1.3';
-    const <configUpdateDelay = 0.2; // Seconds to wait after START CONFIG UPDATE before sending payload
-    var <>logger;
-    var <>commands;
-    var <>serialHandler;
-    var <>midiHandler;
+  const <supportedFirmwareVersion = '3.2.1';
+  const <serialAPIVersion = '1.3';
+  const <configUpdateDelay = 0.2; // Seconds to wait after START CONFIG UPDATE before sending payload
+  var <>logger;
+  var <>commands;
+  var <>serialHandler;
+  var <>midiHandler;
 
-    info {
-        ("Supported ROTO-CONTROL Firmware Version: " ++ supportedFirmwareVersion).postln;
-        ("Serial API Version " ++ serialAPIVersion).postln;
-    }
+  info {
+    ("Supported ROTO-CONTROL Firmware Version: " ++ supportedFirmwareVersion).postln;
+    ("Serial API Version " ++ serialAPIVersion).postln;
+  }
 
-    *new { |port|
-        ^super.new.init(port);
-    }
+  *new { |port|
+    port = this.findRotoControlPort.();
+    ^super.new.init(port);
+  }
 
-    init { |port|
-        this.commands = Dictionary.with(*[
-            'GET_FIRMWARE_VERSION' -> {
-                RotoCommand.new(
-                    name: "GET FW VERSION",
-                    code: "2.1",
-                    message: [90, 1, 1, 0, 0],
-                    responseDecoder: GetFirmwareVersionResponseDecoder(),
-                )
-            },
-            'GET_MODE' -> {
-                RotoCommand.new(
-                    name: "GET MODE",
-                    code: "2.2",
-                    message: [90, 1, 2, 0, 0],
-                    responseDecoder: GetModeResponseDecoder(),
-                )
-            },
-            'SET_MODE' -> {
-                RotoCommand.new(
-                    name: "SET MODE",
-                    code: "2.3",
-                    message: nil,
-                    responseDecoder: GenericResponseDecoder(),
-                )
-            },
-            'START_CONFIG_UPDATE' -> {
-                RotoCommand.new(
-                    name: "START CONFIG UPDATE",
-                    code: "2.4",
-                    message: [90, 1, 4, 0, 0],
-                    responseDecoder: GenericResponseDecoder(),
-                )
-            },
-            'END_CONFIG_UPDATE' -> {
-                RotoCommand.new(
-                    name: "END CONFIG UPDATE",
-                    code: "2.5",
-                    message: [90, 1, 5, 0, 0],
-                    responseDecoder: GenericResponseDecoder(),
-                )
-            },
-            'SET_SETUP_NAME' -> {
-                RotoCommand.new(
-                    name: "SET SETUP NAME",
-                    code: "3.4",
-                    message: nil,
-                    responseDecoder: GenericResponseDecoder(),
-                )
-            },
-            'SET_KNOB_CONTROL_CONFIG' -> {
-                RotoCommand.new(
-                    name: "SET KNOB CONTROL CONFIG",
-                    code: "3.7",
-                    message: nil,
-                    responseDecoder: GenericResponseDecoder(),
-                )
-            },
-            'SET_SWITCH_CONTROL_CONFIG' -> {
-                RotoCommand.new(
-                    name: "SET SWITCH CONTROL CONFIG",
-                    code: "3.8",
-                    message: nil,
-                    responseDecoder: GenericResponseDecoder(),
-                )
-            },
-        ]);
+  *findRotoControlPort {
+    var iface, discoveredPort;
+    var lines = "ioreg -r -n Roto-Control -l -w0 | grep -E 'kUSBString|IOCalloutDevice'"
+      .unixCmdGetStdOut.split($\n);
+    lines.do { |l|
+      if(l.contains("kUSBString")) { iface = l.split($").at(3) };
+      if(l.contains("IOCalloutDevice") and: { iface == "Serial Config" }) {
+        discoveredPort = l.split($").at(3)
+      };
+    };
+    ^discoveredPort;
+  }
 
-        this.logger = RotoLogger.getInstance();
-        this.serialHandler = SerialHandler.new(port, configUpdateDelay);
-        this.serialHandler.setNotificationAction({ |type, subType, payload|
-            this.handleNotification(type, subType, payload);
-        });
-        this.serialHandler.start();
+  init { |port|
+    this.commands = Dictionary.with(*[
+      'GET_FIRMWARE_VERSION' -> {
+        RotoCommand.new(
+          name: "GET FW VERSION",
+          code: "2.1",
+          message: [90, 1, 1, 0, 0],
+          responseDecoder: GetFirmwareVersionResponseDecoder()
+        )
+      },
+      'GET_MODE' -> {
+        RotoCommand.new(
+          name: "GET MODE",
+          code: "2.2",
+          message: [90, 1, 2, 0, 0],
+          responseDecoder: GetModeResponseDecoder()
+        )
+      },
+      'SET_MODE' -> {
+        RotoCommand.new(
+          name: "SET MODE",
+          code: "2.3",
+          message: nil,
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
+      'START_CONFIG_UPDATE' -> {
+        RotoCommand.new(
+          name: "START CONFIG UPDATE",
+          code: "2.4",
+          message: [90, 1, 4, 0, 0],
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
+      'END_CONFIG_UPDATE' -> {
+        RotoCommand.new(
+          name: "END CONFIG UPDATE",
+          code: "2.5",
+          message: [90, 1, 5, 0, 0],
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
+      'SET_SETUP_NAME' -> {
+        RotoCommand.new(
+          name: "SET SETUP NAME",
+          code: "3.4",
+          message: nil,
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
+      'GET_KNOB_CONTROL_CONFIG' -> {
+        RotoCommand.new(
+          name: "GET KNOB CONTROL CONFIG",
+          code: "3.5",
+          message: nil,
+          responseDecoder: GetKnobControlConfigResponseDecoder(multiLine: true)
+        )
+      },
+      'SET_KNOB_CONTROL_CONFIG' -> {
+        RotoCommand.new(
+          name: "SET KNOB CONTROL CONFIG",
+          code: "3.7",
+          message: nil,
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
+      'SET_SWITCH_CONTROL_CONFIG' -> {
+        RotoCommand.new(
+          name: "SET SWITCH CONTROL CONFIG",
+          code: "3.8",
+          message: nil,
+          responseDecoder: GenericResponseDecoder()
+        )
+      },
+    ]);
 
-        this.midiHandler = RotoMIDIHandler.new();
-        this.midiHandler.listen();
+    this.logger = RotoLogger.getInstance();
+    this.serialHandler = SerialHandler.new(port, configUpdateDelay);
+    this.serialHandler.setNotificationAction({ |type, subType, payload|
+      this.handleNotification(type, subType, payload);
+    });
+    this.serialHandler.start();
+    //
+    //this.midiHandler = RotoMIDIHandler.new();
+    //this.midiHandler.listen();
 
-        ^this;
-    }
+    ^this;
+  }
 
-    setLogLevel { |level|
-        this.logger.setLevel(level);
-    }
+  setLogLevel { |level|
+    this.logger.setLevel(level);
+  }
 
-    stop {
-        this.serialHandler.stop();
-    }
+  stop {
+    this.serialHandler.stop();
+  }
 
-    handleNotification { |type, subType, payload|
-        // Type 01: GENERAL
-        if (type == 1) {
-            // 03: SET MODE — payload: [AM, PI]
-            if (subType == 3) {
-                var mode = payload[0];
-                var pageIndex = payload[1] / 8;
-                this.logger.logInfo(
-                    "NOTIFICATION — SET MODE: mode=" ++ RotoMode.getModeAsString(mode)
-                    ++ " page=" ++ pageIndex
-                );
-                ^this;
-            };
-        };
-
-        // Type 02: MIDI
-        if (type == 2) {
-            // 03: SET SETUP — payload: [SI]
-            if (subType == 3) {
-                this.logger.logInfo(
-                    "NOTIFICATION — SET SETUP: setupIndex=" ++ payload[0]
-                );
-                ^this;
-            };
-            // 0B: MIDI CONTROL LEARNED — payload: [SI, CT, CI]
-            if (subType == 11) {
-                var ctName = if (payload[1] == 0) { "KNOB" } { "SWITCH" };
-                this.logger.logInfo(
-                    "NOTIFICATION — MIDI CONTROL LEARNED: setupIndex=" ++ payload[0]
-                    ++ " controlType=" ++ ctName
-                    ++ " controlIndex=" ++ payload[2]
-                );
-                ^this;
-            };
-        };
-
-        // Type 03: PLUGIN
-        if (type == 3) {
-            // 05: SET PLUGIN — payload: PH:8
-            if (subType == 5) {
-                var hash = payload.collect({ |b| b.asHexString(2) }).join;
-                this.logger.logInfo(
-                    "NOTIFICATION — SET PLUGIN: hash=" ++ hash
-                );
-                ^this;
-            };
-            // 0E: PLUGIN CONTROL LEARNED — payload: [PH:8, CT, CI]
-            if (subType == 14) {
-                var hash = payload[0..7].collect({ |b| b.asHexString(2) }).join;
-                var ctName = if (payload[8] == 0) { "KNOB" } { "SWITCH" };
-                this.logger.logInfo(
-                    "NOTIFICATION — PLUGIN CONTROL LEARNED: hash=" ++ hash
-                    ++ " controlType=" ++ ctName
-                    ++ " controlIndex=" ++ payload[9]
-                );
-                ^this;
-            };
-        };
-
-        this.logger.logWarn(
-            "NOTIFICATION — Unknown: type=0x" ++ type.asHexString(2)
-            ++ " subType=0x" ++ subType.asHexString(2)
+  handleNotification { |type, subType, payload|
+    // Type 01: GENERAL
+    if (type == 1) {
+      // 03: SET MODE — payload: [AM, PI]
+      if (subType == 3) {
+        var mode = payload[0];
+        var pageIndex = payload[1] / 8;
+        this.logger.logInfo(
+          "NOTIFICATION — SET MODE: mode=" ++ RotoMode.getModeAsString(mode)
+            ++ " page=" ++ pageIndex
         );
-    }
+        ^this;
+      };
+    };
 
-    *showColours {
-        RotoColours.drawColourPalette();
-    }
+    // Type 02: MIDI
+    if (type == 2) {
+      // 03: SET SETUP — payload: [SI]
+      if (subType == 3) {
+        this.logger.logInfo(
+          "NOTIFICATION — SET SETUP: setupIndex=" ++ payload[0]
+        );
+        ^this;
+      };
+      // 0B: MIDI CONTROL LEARNED — payload: [SI, CT, CI]
+      if (subType == 11) {
+        var ctName = if (payload[1] == 0) { "KNOB" } { "SWITCH" };
+        this.logger.logInfo(
+          "NOTIFICATION — MIDI CONTROL LEARNED: setupIndex=" ++ payload[0]
+            ++ " controlType=" ++ ctName
+            ++ " controlIndex=" ++ payload[2]
+        );
+        ^this;
+      };
+    };
 
-    showColours {
-        RotoColours.drawColourPalette();
-    }
+    // Type 03: PLUGIN
+    if (type == 3) {
+      // 05: SET PLUGIN — payload: PH:8
+      if (subType == 5) {
+        var hash = payload.collect({ |b| b.asHexString(2) }).join;
+        this.logger.logInfo(
+          "NOTIFICATION — SET PLUGIN: hash=" ++ hash
+        );
+        ^this;
+      };
+      // 0E: PLUGIN CONTROL LEARNED — payload: [PH:8, CT, CI]
+      if (subType == 14) {
+        var hash = payload[0..7].collect({ |b| b.asHexString(2) }).join;
+        var ctName = if (payload[8] == 0) { "KNOB" } { "SWITCH" };
+        this.logger.logInfo(
+          "NOTIFICATION — PLUGIN CONTROL LEARNED: hash=" ++ hash
+            ++ " controlType=" ++ ctName
+            ++ " controlIndex=" ++ payload[9]
+        );
+        ^this;
+      };
+    };
 
-    getFirmwareVersion {
-        var command = this.commands.at('GET_FIRMWARE_VERSION').value;
-        this.serialHandler.write(command);
-    }
+    this.logger.logWarn(
+      "NOTIFICATION — Unknown: type=0x" ++ type.asHexString(2)
+        ++ " subType=0x" ++ subType.asHexString(2)
+    );
+  }
 
-    getMode {
-        var command = this.commands.at('GET_MODE').value;
-        this.serialHandler.write(command);
-    }
+  *showColours {
+    RotoColours.drawColourPalette();
+  }
 
-    setMode { |mode, pageIndex|
-        var command = this.commands.at('SET_MODE').value;
-        var message;
-        var cl = [0, 2];
-        var pageMultiple = 8;
+  showColours {
+    RotoColours.drawColourPalette();
+  }
 
-        if ((mode != 0) and: (mode != 1) and: (mode != 2)) {
-            Error("mode must be a value of 0, 1 or 2!").throw;
-        };
+  getFirmwareVersion {
+    var command = this.commands.at('GET_FIRMWARE_VERSION').value;
+    this.serialHandler.write(command);
+  }
 
-        message = [90, 1, 3] ++ cl ++ [mode, pageIndex * pageMultiple];
+  getMode {
+    var command = this.commands.at('GET_MODE').value;
+    this.serialHandler.write(command);
+  }
 
-        command.message = message;
-        this.serialHandler.write(command);
-    }
+  setMode { |mode, pageIndex|
+    var command = this.commands.at('SET_MODE').value;
+    var message;
+    var cl = [0, 2];
+    var pageMultiple = 8;
 
-    startConfigUpdate {
-        var command = this.commands.at('START_CONFIG_UPDATE').value;
-        this.serialHandler.write(command);
-    }
+    if ((mode != 0) and: (mode != 1) and: (mode != 2)) {
+      Error("mode must be a value of 0, 1 or 2!").throw;
+    };
 
-    endConfigUpdate {
-        var command = this.commands.at('END_CONFIG_UPDATE').value;
-        this.serialHandler.write(command);
-    }
+    message = [90, 1, 3] ++ cl ++ [mode, pageIndex * pageMultiple];
 
-    setSetupName { |setupIndex, setupName|
-        var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
-        var command = this.commands.at('SET_SETUP_NAME').value;
-        var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
-        var cl = [0, 14];
-        var formattedName = setupName.toNullTerminatedASCIIArray();
+    command.message = message;
+    this.serialHandler.write(command);
+  }
 
-        command.message = [90, 2, 4] ++ cl ++ [setupIndex] ++ formattedName;
+  startConfigUpdate {
+    var command = this.commands.at('START_CONFIG_UPDATE').value;
+    this.serialHandler.write(command);
+  }
 
-        //this.serialHandler.write(startCmd);
-        this.serialHandler.write(command);
-        //this.serialHandler.write(endCmd);
-    }
+  endConfigUpdate {
+    var command = this.commands.at('END_CONFIG_UPDATE').value;
+    this.serialHandler.write(command);
+  }
 
-    setControlKnobConfig { |rotoKnob|
-        var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
-        var command = this.commands.at('SET_KNOB_CONTROL_CONFIG').value;
-        var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
+  setSetupName { |setupIndex, setupName|
+    var command = this.commands.at('SET_SETUP_NAME').value;
+    var cl = [0, 14];
+    var formattedName = setupName.toNullTerminatedASCIIArray();
 
-        if (rotoKnob.class != RotoKnob) {
-            Error("Argument must be a RotoKnob instance").throw;
-        };
+    command.message = [90, 2, 4] ++ cl ++ [setupIndex] ++ formattedName;
 
-        command.message = rotoKnob.createMessage();
+    this.writeConfigUpdate(command);
+  }
 
-        this.serialHandler.write(startCmd);
-        this.serialHandler.write(command);
-        this.serialHandler.write(endCmd);
-    }
+  getKnobControlConfig { |setupIndex, controlIndex|
+    var command = this.commands.at('GET_KNOB_CONTROL_CONFIG').value;
+    var cl = [0, 2];
+    command.message = [90, 2, 5] ++ cl ++ [setupIndex, controlIndex];
+    this.logger.logInfo(command.message);
+    this.serialHandler.write(command);
+  }
 
-    setControlSwitchConfig { |rotoSwitch|
-        var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
-        var command = this.commands.at('SET_SWITCH_CONTROL_CONFIG').value;
-        var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
+  setControlKnobConfig { |rotoKnob|
+    var command = this.commands.at('SET_KNOB_CONTROL_CONFIG').value;
 
-        if (rotoSwitch.class != RotoSwitch) {
-            Error("Argument must be a RotoSwitch instance").throw;
-        };
+    if (rotoKnob.class != RotoKnob) {
+      Error("Argument must be a RotoKnob instance").throw;
+    };
 
-        command.message = rotoSwitch.createMessage();
+    command.message = rotoKnob.createMessage();
 
-        this.serialHandler.write(startCmd);
-        this.serialHandler.write(command);
-        this.serialHandler.write(endCmd);
-    }
+    this.writeConfigUpdate(command);
+  }
 
-    setControls {|knobs, switches|
-       if (knobs.notNil) {
-           if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) } ) {
-               this.logger.logError("Argument knobs must be an Array of RotoKnob");
-           };
-       };
+  setControlSwitchConfig { |rotoSwitch|
+    var command = this.commands.at('SET_SWITCH_CONTROL_CONFIG').value;
 
-       if (switches.notNil) {
-           if (switches.isKindOf(Array).not or: { switches.every(_.isKindOf(RotoSwitch).not) } ) {
-               this.logger.logError("Argument switches must be an Array of RotoSwitch");
-           };
-       };
+    if (rotoSwitch.class != RotoSwitch) {
+      Error("Argument must be a RotoSwitch instance").throw;
+    };
 
-       knobs.do({|knob|
-           this.setControlKnobConfig(knob);
-       });
+    command.message = rotoSwitch.createMessage();
 
-       switches.do({|switch|
-           this.setControlSwitchConfig(switch);
-       });
-    }
+    this.writeConfigUpdate(command);
+  }
+
+  // Wraps a command in START/END CONFIG UPDATE as a group, so a failure aborts the payload.
+  // END is always sent so the device's config session is closed even if START or the payload fails.
+  writeConfigUpdate { |command|
+    var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
+    var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
+
+    endCmd.alwaysRun = true;
+
+    this.serialHandler.writeGroup([startCmd, command, endCmd]);
+  }
+
+  setControls {|knobs, switches|
+    if (knobs.notNil) {
+      if (knobs.isKindOf(Array).not or: { knobs.every(_.isKindOf(RotoKnob).not) }) {
+        this.logger.logError("Argument knobs must be an Array of RotoKnob");
+      };
+    };
+
+    if (switches.notNil) {
+      if (switches.isKindOf(Array).not or: { switches.every(_.isKindOf(RotoSwitch).not) }) {
+        this.logger.logError("Argument switches must be an Array of RotoSwitch");
+      };
+    };
+
+    knobs.do({|knob|
+      this.setControlKnobConfig(knob);
+    });
+
+    switches.do({|switch|
+      this.setControlSwitchConfig(switch);
+    });
+  }
 }

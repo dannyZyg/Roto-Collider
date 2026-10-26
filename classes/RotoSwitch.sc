@@ -78,8 +78,8 @@ RotoSwitch {
             this.logger.logError("RotoSwitch.new: control must be between 0 and 31 (inclusive).");
         };
 
-        if ((channel) < 1 or: (channel > 10)) {
-            this.logger.logError("RotoSwitch.new: channel must be between 1 and 10 (inclusive).");
+        if ((channel) < 1 or: (channel > 16)) {
+            this.logger.logError("RotoSwitch.new: channel must be between 1 and 16 (inclusive).");
         };
 
         if ((controlMode < ControlMode.cc7Bit) or: (controlMode > ControlMode.note)) {
@@ -126,8 +126,8 @@ RotoSwitch {
             if (hapticStepNames.size < 2) {
                 this.logger.logError("RotoSwitch.new: You must provide at least 2 haptic step names for RotoSwitchHapticMode.toggle [" ++ RotoSwitchHapticMode.toggle ++ "]");
             };
-            if (hapticStepNames.size > 10) {
-                this.logger.logError("RotoSwitch.new: You must provide no more than 10 haptic step names for RotoSwitchHapticMode.toggle [" ++ RotoSwitchHapticMode.toggle ++ "]");
+            if (hapticStepNames.size > 16) {
+                this.logger.logError("RotoSwitch.new: You must provide no more than 16 haptic step names for RotoSwitchHapticMode.toggle [" ++ RotoSwitchHapticMode.toggle ++ "]");
             };
 
             hapticStepNames.do { |name, i|
