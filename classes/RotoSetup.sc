@@ -37,6 +37,7 @@
 // ~rotoControl.sendSetup(~setup);  // sends the configs and starts listening for MIDI
 RotoSetup {
   const maxControls = 32;
+  const maxNumSteps = 16;
   const defaultKeys = #[\colour, \ledOnColour, \ledOffColour];
 
   var <index, <name, <channel, <ccOffset, <switchCcOffset, <defaults;
@@ -179,6 +180,7 @@ RotoSetup {
   }
 
   validateSpec { |key, spec|
+    var numSteps = this.numStepsFor(spec);
     if (spec.isNil) { Error("RotoSetup: no spec found for %".format(key)).throw };
 
     // Exponential mapping is undefined across or at 0, map returns nan
@@ -188,6 +190,10 @@ RotoSetup {
         "Use a non-zero range with the same sign, or a curve warp e.g. ControlSpec(0, 10, 4)"
         .format(key, spec.minval, spec.maxval)
       ).throw;
+    };
+
+    if ((numSteps.isNil.not) and: {numSteps > maxNumSteps}) {
+      Error("At % num steps, this exceeds the max steps of %".format(numSteps, maxNumSteps)).throw;
     };
   }
 
