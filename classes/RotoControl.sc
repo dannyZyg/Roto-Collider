@@ -498,7 +498,7 @@ RotoControl {
     rotoSetup.listen(this.midiHandler);
   }
 
-  sendSetups { |rotoSetups|
+  sendSetups { |rotoSetups, shouldClear = false|
     var indices;
 
     if (rotoSetups.isKindOf(Array).not or: { rotoSetups.any(_.isKindOf(RotoSetup).not) }) {
@@ -509,6 +509,10 @@ RotoControl {
     indices = rotoSetups.collect(_.index);
     if (indices.asSet.size != indices.size) {
       this.logger.logError("sendSetups: each RotoSetup must use a different setup");
+    };
+
+    if (shouldClear) {
+      rotoSetups.do { |rotoSetup| this.clearMidiSetup(rotoSetup.index) };
     };
 
     rotoSetups.do { |rotoSetup| this.sendSetup(rotoSetup) };
