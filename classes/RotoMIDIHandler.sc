@@ -21,6 +21,8 @@ RotoMIDIHandler {
     };
 
     rotoMIDIOut = MIDIOut.newByName("Roto-Control", "Roto-Control", dieIfNotFound: true);
+    // MIDIOut defaults to 0.2s latency, for scheduling against the server. Move the knobs now.
+    rotoMIDIOut.latency = 0;
   }
 
   listen {
@@ -53,6 +55,14 @@ RotoMIDIHandler {
     arg chan, ccNum, value;
     if (rotoValues[chan].isNil) { rotoValues[chan] = IdentityDictionary.new };
     rotoValues[chan][ccNum] = value;
+  }
+
+  // Sends a 0.0-1.0 value to chan (1-16) / ccNum, moving the control on the device
+  sendValue {
+    arg chan, ccNum, value;
+    var ccValue = (value.clip(0, 1) * 127).round.asInteger;
+    RotoLogger.getInstance.logDebug("MIDI out: chan=% cc=% value=%".format(chan, ccNum, ccValue));
+    rotoMIDIOut.control(chan - 1, ccNum, ccValue);
   }
 
   // Register a function to be called with the 0.0-1.0 value whenever chan/ccNum is received

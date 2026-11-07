@@ -6,6 +6,12 @@ RotoControl {
   var <>serialHandler;
   var >midiHandler; // created on first use, see midiHandler
   var <setups; // setup index -> RotoSetup, the last one sent to each setup
+  var <currentMode, <currentSetupIndex; // as last reported by the device, nil until known
+  var pendingDefaults; // setup indices sent by sendSetup whose controls haven't been moved to the defaults yet
+  // Seconds to wait before moving the controls. ROTO resets its knob positions shortly after acknowledging
+  // a config update, and gives no signal when it's done (a GET MODE round trip comes back before the reset),
+  // so CCs sent any sooner are lost. 0.2 worked in testing; 0.5 leaves a margin.
+  var <>defaultsDelay = 0.5;
 
   // Notification callbacks, called when ROTO reports a change made on the device.
   // They run on SystemClock: wrap GUI code in { }.defer
@@ -170,11 +176,13 @@ RotoControl {
     this.serialHandler.start();
 
     setups = IdentityDictionary.new;
+    pendingDefaults = Set.new;
 
     ^this;
   }
 
-  // \debug also dumps every response raw via DebugResponseDecoder instead of its usual decoder.
+  // \debug also dumps every response raw via DebugResponseDecoder instead of its usual decoder
+  // (except commands with an onSuccess, which need the decoded response).
   // Useful when adding a new command; note each command then waits for the full response timeout.
   setLogLevel { |level|
     this.logger.setLevel(level);
@@ -206,6 +214,8 @@ RotoControl {
           "NOTIFICATION — SET MODE: mode=" ++ mode
             ++ " page=" ++ pageIndex
         );
+        currentMode = mode;
+        this.runCallback({ this.sendPendingDefaults });
         this.runCallback(onSetMode, mode, pageIndex);
         ^this;
       };
@@ -219,6 +229,8 @@ RotoControl {
         this.logger.logInfo(
           "NOTIFICATION — SET SETUP: setupIndex=" ++ setupIndex
         );
+        currentSetupIndex = setupIndex;
+        this.runCallback({ this.sendPendingDefaults });
         this.runCallback(onSetSetup, setupIndex);
         ^this;
       };
@@ -278,6 +290,24 @@ RotoControl {
     };
   }
 
+  // Moves the device's controls to the current values of the RotoSetup on the current setup,
+  // so they come back where they were left after a setup or page change.
+  // Sends every control, not just the current page's.
+  // Moves the current setup's controls to the spec defaults if sendSetup hasn't done so yet.
+  // Only needed once per sendSetup: ROTO remembers control positions across setup and page changes.
+  sendPendingDefaults {
+    var index = currentSetupIndex;
+
+    if (currentMode.notNil and: { currentMode != \midi }) { ^this };
+    if (pendingDefaults.includes(index).not) { ^this };
+
+    pendingDefaults.remove(index);
+    SystemClock.sched(defaultsDelay, {
+      setups[index] !? { |rotoSetup| rotoSetup.sendToDevice };
+      nil
+    });
+  }
+
   // PH: 8-byte plugin hash, as a hex string e.g. "0123456789ABCDEF"
   pluginHashToString { |bytes|
     ^bytes.collect({ |b| b.asHexString(2) }).join;
@@ -298,6 +328,7 @@ RotoControl {
 
   getMode {
     var command = this.commands.at('GET_MODE').value;
+    command.onSuccess = { |cmd| currentMode = cmd.responseDecoder.mode };
     this.serialHandler.write(command);
   }
 
@@ -328,6 +359,10 @@ RotoControl {
     message = [90, 1, 3] ++ cl ++ [RotoMode.toCode(mode), pageIndex * pageMultiple];
 
     command.message = message;
+    command.onSuccess = {
+      currentMode = mode;
+      this.sendPendingDefaults;
+    };
     this.serialHandler.write(command);
   }
 
@@ -343,6 +378,7 @@ RotoControl {
 
   getCurrentSetup {
     var command = this.commands.at('GET_CURRENT_SETUP').value;
+    command.onSuccess = { |cmd| currentSetupIndex = cmd.responseDecoder.setupIndex };
     this.serialHandler.write(command);
   }
 
@@ -363,6 +399,10 @@ RotoControl {
     this.validateSetupIndex(setupIndex);
 
     command.message = [90, 2, 3] ++ cl ++ [setupIndex];
+    command.onSuccess = {
+      currentSetupIndex = setupIndex;
+      this.sendPendingDefaults;
+    };
     this.serialHandler.write(command);
   }
 
@@ -480,6 +520,8 @@ RotoControl {
 
   // Sends a RotoSetup's control configs, and its setup name if it has one, then starts it listening
   // for incoming MIDI. A RotoSetup previously sent to the same setup stops listening (its busses are kept).
+  // Values are reset to the spec defaults, and the controls move there once the configs are sent
+  // if it's the current setup, otherwise the first time it's switched to.
   // Doesn't switch to the setup, see setSetup
   sendSetup { |rotoSetup|
     var previous;
@@ -487,6 +529,11 @@ RotoControl {
     if (rotoSetup.isKindOf(RotoSetup).not) {
       this.logger.logError("Argument rotoSetup must be a RotoSetup");
     };
+
+    // Needed to know whether to move the controls once the configs are sent, see sendPendingDefaults.
+    // Queried here rather than in init: a command sent straight after the port opens can lock up ROTO's input
+    if (currentMode.isNil) { this.getMode };
+    if (currentSetupIndex.isNil) { this.getCurrentSetup };
 
     this.setControls(rotoSetup.knobs, rotoSetup.switches);
     if (rotoSetup.name.notNil) { this.setSetupName(rotoSetup.index, rotoSetup.name.asString) };
@@ -496,6 +543,10 @@ RotoControl {
     setups[rotoSetup.index] = rotoSetup;
 
     rotoSetup.listen(this.midiHandler);
+    rotoSetup.reset;
+
+    pendingDefaults.add(rotoSetup.index);
+    this.serialHandler.sync({ this.sendPendingDefaults });
   }
 
   sendSetups { |rotoSetups, shouldClear = false|

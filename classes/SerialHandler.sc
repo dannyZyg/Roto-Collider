@@ -13,6 +13,7 @@ SerialHandler {
   var <>inNotification;  // nil = awaiting first byte, true = in notification frame, false = in response frame
   var <>drainUntil;      // SystemClock.beats deadline: incoming bytes are discarded and writer idles until this passes
   var <>drainDuration;   // How long to drain after a timeout/failure
+  var <>openSettleTime;  // How long to hold the queue after opening the port
   var <>nextGroupId;
   var <>debugResponses;  // If true, every command's response is decoded by DebugResponseDecoder
 
@@ -26,6 +27,7 @@ SerialHandler {
     timeoutTime = 0;
     drainUntil = 0;
     drainDuration = 0.25;
+    openSettleTime = 0.5;
     nextGroupId = 0;
     debugResponses = false;
 
@@ -45,7 +47,9 @@ SerialHandler {
     this.port = port;
 
     writerRoutine = Routine {
-      var timeoutDuration = 0.5; // Response timeout: 500ms
+      // Only reached if a response never arrives: a command completes as soon as its response does.
+      // ROTO has taken over 500ms to acknowledge a stepped switch config.
+      var timeoutDuration = 2;
       var messageToSend;
 
       loop {
@@ -77,30 +81,35 @@ SerialHandler {
           // Get the message from the front of the queue
           activeCommand = writeQueue.removeAt(0);
 
-          // Convert message List to Int8Array for SerialPort
-          messageToSend = Int8Array.newFrom(activeCommand.message);
-
-          this.logger.logDebug(
-            "Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">"
-          );
-
-          // Send the message
-          if (serialPort.notNil and: { serialPort.isOpen } and: { writeFile.notNil }) {
-            this.logger.logDebug(
-              "Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")
-            );
-            // Don't use SerialPort.put/putAll: they issue one write() per byte, so the frame
-            // reaches ROTO split across many tiny USB packets and its parser misreads it
-            // (wrong fields, wrong mode, 0xFB errors, input lockups; ~90% of frames corrupted
-            // in testing). Writing the whole frame through the File handle sends it in one write().
-            writeFile.write(messageToSend);
-            writeFile.flush;
-
-            // Set the timeout for the expected response
-            timeoutTime = SystemClock.beats + timeoutDuration;
+          // A sync marker (see sync) has nothing to send: it completes as soon as it's reached
+          if (activeCommand.message.isNil) {
+            this.handleResponseState(\success, nil);
           } {
-            this.logger.logError("Port not open, skipping command: " ++ activeCommand.name);
-            activeCommand = nil; // Clear command to process the next one
+            // Convert message List to Int8Array for SerialPort
+            messageToSend = Int8Array.newFrom(activeCommand.message);
+
+            this.logger.logDebug(
+              "Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">"
+            );
+
+            // Send the message
+            if (serialPort.notNil and: { serialPort.isOpen } and: { writeFile.notNil }) {
+              this.logger.logDebug(
+                "Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")
+              );
+              // Don't use SerialPort.put/putAll: they issue one write() per byte, so the frame
+              // reaches ROTO split across many tiny USB packets and its parser misreads it
+              // (wrong fields, wrong mode, 0xFB errors, input lockups; ~90% of frames corrupted
+              // in testing). Writing the whole frame through the File handle sends it in one write().
+              writeFile.write(messageToSend);
+              writeFile.flush;
+
+              // Set the timeout for the expected response
+              timeoutTime = SystemClock.beats + timeoutDuration;
+            } {
+              this.logger.logError("Port not open, skipping command: " ++ activeCommand.name);
+              activeCommand = nil; // Clear command to process the next one
+            };
           };
         };
 
@@ -181,12 +190,25 @@ SerialHandler {
 
   // byte is the last byte received, or nil when the state came from a timeout
   handleResponseState { |responseState, byte|
+    var command = activeCommand;
+
     // State machine logic for the response
     if (responseState == \success) {
-      this.logger.logInfo("SUCCESS: Command <" ++ activeCommand.name ++ "> completed.");
+      if (command.message.notNil) {
+        this.logger.logInfo("SUCCESS: Command <" ++ command.name ++ "> completed.");
+      };
 
       activeCommand = nil;
       inNotification = nil;
+
+      // Runs inside the reader/writer routines: an error in the callback must not stop them
+      if (command.onSuccess.notNil) {
+        try {
+          command.onSuccess.value(command);
+        } { |error|
+          this.logger.logErrorNonFatal("onSuccess callback failed: " ++ error.errorString);
+        };
+      };
     };
 
     if (responseState == \failed) {
@@ -256,6 +278,8 @@ SerialHandler {
       };
 
       this.serialPort.doneAction = { this.logger.logInfo("RotoControl serial port got closed.") };
+      // Hold the queue briefly after opening: commands sent straight away have locked up ROTO's input
+      drainUntil = SystemClock.beats + openSettleTime;
       this.writerRoutine.play(SystemClock);
       this.readerRoutine.play(SystemClock);
     } {
@@ -294,7 +318,8 @@ SerialHandler {
       this.logger.logError("Command message is not set");
     };
 
-    if (debugResponses) {
+    // Commands with an onSuccess keep their decoder: the callback reads the decoded response
+    if (debugResponses and: { rotoCommand.onSuccess.isNil }) {
       rotoCommand.responseDecoder = DebugResponseDecoder();
     };
 
@@ -306,6 +331,14 @@ SerialHandler {
     } {
       this.logger.logError("Serial port not open, message not added to queue: " ++ rotoCommand.name);
     };
+  }
+
+  // Calls func once every command queued before it has completed or been aborted.
+  // Nothing is sent to the device.
+  sync { |func|
+    var marker = RotoCommand.new(name: "SYNC");
+    marker.onSuccess = { func.value };
+    writeQueue.add(marker);
   }
 
   // Queues commands as a unit: if one fails or times out, the remaining ones are dropped

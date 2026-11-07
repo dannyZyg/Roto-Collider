@@ -250,6 +250,16 @@ RotoSetup {
     handler = nil;
   }
 
+  // Back to spec defaults, see RotoParam.reset
+  reset {
+    this.params.do(_.reset);
+  }
+
+  // Moves the controls on the device to their current values, see RotoParam.sendToDevice
+  sendToDevice {
+    this.params.do(_.sendToDevice);
+  }
+
   free {
     this.params.do(_.free);
     handler = nil;
@@ -317,6 +327,21 @@ RotoParam {
       handler.removeAction(this.channel, this.cc, handlerAction);
       handler = nil;
     };
+  }
+
+  // Forget the last received value, so value is spec.default again until the control is touched.
+  // Doesn't move the control on the device, see sendToDevice
+  reset {
+    raw = nil;
+    handler !? { handler.storeValue(this.channel, this.cc, nil) };
+    bus.set(this.value);
+  }
+
+  // Moves the control on the device to raw, or spec.default if untouched. Needs to be listening.
+  // Push switches are skipped: they only send.
+  sendToDevice {
+    if (handler.isNil or: { this.isSwitch and: { config.hapticMode == \push } }) { ^this };
+    handler.sendValue(this.channel, this.cc, raw ?? { spec.unmap(spec.default) });
   }
 
   // 7-bit CC has no exact centre: the centre indent sends 64, which is 64/127 not 0.5
