@@ -1,4 +1,4 @@
-# SCRotoControl
+# Roto-Collider
 
 A SuperCollider Quark providing configuration as code for [Roto-Control](https://www.melbourneinstruments.com/rotocontrol) by Melbourne Instruments.
 
@@ -9,7 +9,7 @@ A SuperCollider Quark providing configuration as code for [Roto-Control](https:/
 
 ### Via Quarks
 1. Open the SuperCollider IDE.
-2. Execute: `Quarks.install("https://github.com/dannyZyg/SCRotoControl");` or `Quarks.install("PATH_TO_LOCAL_DIR");` if already cloned.
+2. Execute: `Quarks.install("https://github.com/dannyZyg/Roto-Collider");` or `Quarks.install("PATH_TO_LOCAL_DIR");` if already cloned.
 3. Recompile the class library (Language > Recompile Class Library).
 
 ### Manual Installation
