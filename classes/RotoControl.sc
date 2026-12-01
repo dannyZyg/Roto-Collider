@@ -544,7 +544,7 @@ RotoControl {
     if (rotoSetup.name.notNil) { this.setSetupName(rotoSetup.index, rotoSetup.name.asString) };
 
     previous = setups[rotoSetup.index];
-    if (previous.notNil and: { previous !== rotoSetup }) { previous.unlisten };
+    if (previous.notNil and: { previous !== rotoSetup }) { previous.free };
     setups[rotoSetup.index] = rotoSetup;
 
     rotoSetup.listen(this.midiHandler);
