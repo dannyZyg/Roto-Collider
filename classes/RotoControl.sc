@@ -190,12 +190,8 @@ RotoControl {
     ^this;
   }
 
-  // \debug also dumps every response raw via DebugResponseDecoder instead of its usual decoder
-  // (except commands with an onSuccess, which need the decoded response).
-  // Useful when adding a new command; note each command then waits for the full response timeout.
   setLogLevel { |level|
     this.logger.setLevel(level);
-    this.serialHandler.debugResponses = (level == \debug);
   }
 
   stop {

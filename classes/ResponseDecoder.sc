@@ -9,16 +9,16 @@ GenericResponseDecoder {
   }
 
   init { |numBytes = 2|
-    receivedBytes = 0;
+    receivedBytes = [];
     numExpectedBytes = numBytes;
     state = \waiting;
   }
 
   next { |byte|
-    receivedBytes = receivedBytes + 1;
+    receivedBytes = receivedBytes.add(byte);
 
     // 1. Check Header Byte
-    if (receivedBytes == 1) {
+    if (receivedBytes.size == 1) {
       if (byte != 165) {
         ("PROTOCOL ERROR: Expected 165, got: " ++ byte).postln;
         state = \failed;
@@ -27,10 +27,10 @@ GenericResponseDecoder {
     };
 
     // 2. Check Response Code
-    if (receivedBytes == 2) {
+    if (receivedBytes.size == 2) {
       if (byte == 0) {
         // mark success if we aren't expecting more data
-        if (numExpectedBytes == 2) { state = \success };
+        if (numExpectedBytes == 2) { state = \success; };
       } {
         ("FAILURE: Received Error Code: " ++ byte).postln;
         state = \failed;
@@ -40,7 +40,12 @@ GenericResponseDecoder {
 
     // 3. Process Data Bytes
     this.parseAdditionalByte(byte);
-    if (receivedBytes == numExpectedBytes) { state = \success };
+
+    // 4. Success if we have all the expected bytes
+    if (receivedBytes.size == numExpectedBytes) {
+      state = \success;
+      this.printDebugInfo();
+    };
 
     ^state;
   }
@@ -54,6 +59,13 @@ GenericResponseDecoder {
   timedOut {
     state = \failed;
     ^state;
+  }
+
+  printDebugInfo {
+    RotoLogger.getInstance.logDebug(
+      "DEBUG RX frame (" ++ state ++ ", " ++ receivedBytes.size ++ " receivedBytes): "
+        ++ receivedBytes.collect(_.asHexString(2)).join(" ")
+    );
   }
 
   parseAdditionalByte { |byte|
@@ -80,10 +92,10 @@ GetSetupResponseDecoder : GenericResponseDecoder {
 
   parseAdditionalByte { |byte|
     case
-      { receivedBytes == 3 } { setupIndex = byte }
-      { receivedBytes > 3 } {
+      { receivedBytes.size == 3 } { setupIndex = byte }
+      { receivedBytes.size > 3 } {
         nameBytes.add(byte);
-        if (receivedBytes == numExpectedBytes) {
+        if (receivedBytes.size == numExpectedBytes) {
           setupName = String.fromNullTerminatedASCIIArray(nameBytes);
           ("MIDI Setup: " ++ setupIndex ++ " " ++ setupName.quote).postln;
         };
@@ -105,12 +117,12 @@ GetFirmwareVersionResponseDecoder : GenericResponseDecoder {
 
   parseAdditionalByte { |byte|
     case
-      { receivedBytes == 3 } { vx = byte }
-      { receivedBytes == 4 } { vy = byte }
-      { receivedBytes == 5 } { vz = byte }
-      { receivedBytes >= 6 } {
+      { receivedBytes.size == 3 } { vx = byte }
+      { receivedBytes.size == 4 } { vy = byte }
+      { receivedBytes.size == 5 } { vz = byte }
+      { receivedBytes.size >= 6 } {
         gitCommit.add(byte);
-        if (receivedBytes == numExpectedBytes) {
+        if (receivedBytes.size == numExpectedBytes) {
           ("FW Version: " ++ vx ++ "." ++ vy ++ "." ++ vz ++
             " : (git commit) " ++ gitCommit.collect(_.asAscii).join).postln;
         };
@@ -127,10 +139,10 @@ GetModeResponseDecoder : GenericResponseDecoder {
 
   parseAdditionalByte { |byte|
     case
-      { receivedBytes == 3 } { mode = RotoMode.fromCode(byte) ?? { byte } }
-      { receivedBytes == 4 } {
+      { receivedBytes.size == 3 } { mode = RotoMode.fromCode(byte) ?? { byte } }
+      { receivedBytes.size == 4 } {
         pageIndex = byte div: 8;
-        ("RotoControl Mode: [ " ++ mode ++ " ] - Page Index : " ++ pageIndex).postln;
+        ("RotoControl Mode: mode="++ mode ++ " page=" ++ pageIndex).postln;
       };
   }
 }
@@ -157,7 +169,7 @@ NotificationDecoder {
 
   reset {
     state = \waiting;
-    receivedBytes = 0;
+    receivedBytes = [];
     notifType = nil;
     notifSubType = nil;
     payloadLength = 0;
@@ -165,10 +177,10 @@ NotificationDecoder {
   }
 
   next { |byte|
-    receivedBytes = receivedBytes + 1;
+    receivedBytes = receivedBytes.add(byte);
 
     // Byte 1: start byte — must be 0x5A (90)
-    if (receivedBytes == 1) {
+    if (receivedBytes.size == 1) {
       if (byte != 90) {
         ("NOTIFICATION ERROR: Expected 0x5A, got: 0x" ++ byte.asHexString(2)).postln;
         state = \failed;
@@ -177,25 +189,25 @@ NotificationDecoder {
     };
 
     // Byte 2: command type
-    if (receivedBytes == 2) {
+    if (receivedBytes.size == 2) {
       notifType = byte;
       ^state;
     };
 
     // Byte 3: command sub-type
-    if (receivedBytes == 3) {
+    if (receivedBytes.size == 3) {
       notifSubType = byte;
       ^state;
     };
 
     // Byte 4: payload length MSB
-    if (receivedBytes == 4) {
+    if (receivedBytes.size == 4) {
       payloadLength = byte << 8;
       ^state;
     };
 
     // Byte 5: payload length LSB
-    if (receivedBytes == 5) {
+    if (receivedBytes.size == 5) {
       payloadLength = payloadLength | byte;
       // Zero-length payload — frame is already complete
       if (payloadLength == 0) {
@@ -207,7 +219,7 @@ NotificationDecoder {
 
     // Bytes 6+: payload
     payload.add(byte);
-    if (receivedBytes == (5 + payloadLength)) {
+    if (receivedBytes.size == (5 + payloadLength)) {
       state = \success;
       action.(notifType, notifSubType, payload);
     };
@@ -243,7 +255,7 @@ GetControlConfigResponseDecoder : GenericResponseDecoder {
     // Buffer the data bytes and decode once the whole frame has arrived
     data.add(byte);
 
-    if (receivedBytes == numExpectedBytes) {
+    if (receivedBytes.size == numExpectedBytes) {
       this.parseData;
       this.postConfig;
     };
@@ -355,36 +367,5 @@ GetSwitchControlConfigResponseDecoder : GetControlConfigResponseDecoder {
 
   title {
     ^"Switch Config";
-  }
-}
-
-// Posts the whole frame once the response times out (individual bytes are already
-// logged by SerialHandler at debug level). Used for all commands at log level \debug.
-DebugResponseDecoder : GenericResponseDecoder {
-  var <bytes;
-
-  init { |numBytes|
-    super.init(numBytes);
-    bytes = List.new;
-  }
-
-  next { |byte|
-    // No length or protocol checks: just collect until the response times out (see timedOut)
-    receivedBytes = receivedBytes + 1;
-    bytes.add(byte);
-
-    ^state;
-  }
-
-  timedOut {
-    // Treat the frame as a success only if it starts with A5 00
-    state = if ((bytes[0] == 165) and: { bytes[1] == 0 }) { \success } { \failed };
-
-    (
-      "DEBUG RX frame (" ++ state ++ ", " ++ bytes.size ++ " bytes): "
-        ++ bytes.collect(_.asHexString(2)).join(" ")
-    ).postln;
-
-    ^state;
   }
 }

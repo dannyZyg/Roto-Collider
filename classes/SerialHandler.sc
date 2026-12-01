@@ -15,7 +15,6 @@ SerialHandler {
   var <>drainDuration;   // How long to drain after a timeout/failure
   var <>openSettleTime;  // How long to hold the queue after opening the port
   var <>nextGroupId;
-  var <>debugResponses;  // If true, every command's response is decoded by DebugResponseDecoder
 
   *new { |port|
     ^super.new.init(port);
@@ -29,7 +28,6 @@ SerialHandler {
     drainDuration = 0.25;
     openSettleTime = 0.5;
     nextGroupId = 0;
-    debugResponses = false;
 
     writeQueue = List.new;
     inNotification = nil;
@@ -54,9 +52,6 @@ SerialHandler {
 
       loop {
         // 1. Check for Timeout
-        //
-        // The decoder gets the final say: fixed-length decoders fail, but ones without a
-        // known response length (e.g. DebugResponseDecoder) treat the timeout as end of frame.
         if (
           activeCommand.notNil
             and: { timeoutTime > 0 }
@@ -316,11 +311,6 @@ SerialHandler {
 
     if (rotoCommand.message.isNil) {
       this.logger.logError("Command message is not set");
-    };
-
-    // Commands with an onSuccess keep their decoder: the callback reads the decoded response
-    if (debugResponses and: { rotoCommand.onSuccess.isNil }) {
-      rotoCommand.responseDecoder = DebugResponseDecoder();
     };
 
     if (serialPort.notNil and: { serialPort.isOpen }) {
