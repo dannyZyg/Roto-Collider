@@ -169,11 +169,20 @@ RotoControl {
     ]);
 
     this.logger = RotoLogger.getInstance();
-    this.serialHandler = SerialHandler.new(port);
-    this.serialHandler.setNotificationAction({ |type, subType, payload|
-      this.handleNotification(type, subType, payload);
-    });
-    this.serialHandler.start();
+    try {
+      this.serialHandler = SerialHandler.new(port);
+      this.serialHandler.setNotificationAction({ |type, subType, payload|
+        this.handleNotification(type, subType, payload);
+      });
+      this.serialHandler.start();
+    } {|error|
+      switch(error.species.name)
+        { 'PrimitiveFailedError' } {
+          if (error.errorString.containsi("'_SerialPort_Open' failed")) {
+            Error("Unable to open serial port - ensure ROTO-SETUP is not open!").throw;
+          }
+        }
+    };
 
     setups = IdentityDictionary.new;
     pendingDefaults = Set.new;
