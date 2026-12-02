@@ -175,13 +175,13 @@ RotoControl {
         this.handleNotification(type, subType, payload);
       });
       this.serialHandler.start();
-    } {|error|
-      switch(error.species.name)
-        { 'PrimitiveFailedError' } {
-          if (error.errorString.containsi("'_SerialPort_Open' failed")) {
-            Error("Unable to open serial port - ensure ROTO-SETUP is not open!").throw;
-          }
-        }
+    } { |error|
+      if (
+        error.isKindOf(PrimitiveFailedError)
+          and: { error.errorString.containsi("'_SerialPort_Open' failed") }
+      )
+      { Error("Unable to open serial port - ensure ROTO-SETUP is not open!").throw; }
+      { error.throw; };
     };
 
     setups = IdentityDictionary.new;
