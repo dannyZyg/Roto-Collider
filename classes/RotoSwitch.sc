@@ -110,7 +110,7 @@ RotoSwitch {
     param            = args.at(\param)            ?? 0;
     nrpnAddress      = args.at(\nrpnAddress)      ?? 0;
     minValue         = args.at(\minValue)         ?? 0;
-    maxValue         = args.at(\maxValue)         ?? max7Bit;
+    maxValue         = args.at(\maxValue)         ?? { if(ControlMode.is14Bit(controlMode)) { max14Bit } { max7Bit } };
     name             = args.at(\name)             ?? "";
     colour           = args.at(\colour)           ?? 0;
     ledOnColour      = args.at(\ledOnColour)      ?? defaultLedOnColour;
@@ -146,7 +146,7 @@ RotoSwitch {
       );
     };
 
-    if (ControlMode.is7Bit(controlMode)) {
+    if (ControlMode.is14Bit(controlMode).not) {
       if ((minValue < 0) or: (minValue > max7Bit)) {
         this.logger.logError(
           "RotoSwitch.new: minValue must be between 0 and " ++ max7Bit ++ " (inclusive)."

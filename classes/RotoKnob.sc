@@ -127,7 +127,7 @@ RotoKnob {
     param            = args.at(\param)            ?? 0;
     nrpnAddress      = args.at(\nrpnAddress)      ?? 0;
     minValue         = args.at(\minValue)         ?? 0;
-    maxValue         = args.at(\maxValue)         ?? max7Bit;
+    maxValue         = args.at(\maxValue)         ?? { if(ControlMode.is14Bit(controlMode)) { max14Bit } { max7Bit } };
     name             = args.at(\name)             ?? "";
     colour           = args.at(\colour)           ?? 0;
     hapticMode       = args.at(\hapticMode)       ?? \knob;
