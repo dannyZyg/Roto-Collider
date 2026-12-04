@@ -92,6 +92,7 @@ SerialHandler {
               this.logger.logDebug(
                 "Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")
               );
+              // IMPORTANT
               // Don't use SerialPort.put/putAll: they issue one write() per byte, so the frame
               // reaches ROTO split across many tiny USB packets and its parser misreads it
               // (wrong fields, wrong mode, 0xFB errors, input lockups; ~90% of frames corrupted
@@ -325,6 +326,7 @@ SerialHandler {
 
   // Calls func once every command queued before it has completed or been aborted.
   // Nothing is sent to the device.
+  // We can use this to update MIDI values on controls, once we know a configuration has landed on the device.
   sync { |func|
     var marker = RotoCommand.new(name: "SYNC");
     marker.onSuccess = { func.value };
