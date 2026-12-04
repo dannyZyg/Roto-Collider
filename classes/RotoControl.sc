@@ -2,12 +2,12 @@ RotoControl {
   const <supportedFirmwareVersion = '3.2.1';
   const <serialAPIVersion = '1.3';
   var <>logger;
-  var <>commands;
   var <>serialHandler;
-  var >midiHandler; // created on first use, see midiHandler
-  var <setups; // setup index -> RotoSetup, the last one sent to each setup
-  var <currentMode, <currentSetupIndex; // as last reported by the device, nil until known
+  var >midiHandler;
+  var <setups;
+  var <currentMode, <currentSetupIndex;
   var pendingDefaults; // setup indices sent by sendSetup whose controls haven't been moved to the defaults yet
+
   // Seconds to wait before moving the controls. ROTO resets its knob positions shortly after acknowledging
   // a config update, and gives no signal when it's done (a GET MODE round trip comes back before the reset),
   // so CCs sent any sooner are lost. 0.2 worked in testing; 0.5 leaves a margin.
@@ -18,34 +18,11 @@ RotoControl {
   var <>onSetMode;               // { |mode, pageIndex| }
   var <>onSetSetup;              // { |setupIndex| }
   var <>onMidiControlLearned;    // { |setupIndex, controlType, controlIndex| }
-  var <>onSetPlugin;             // { |pluginHash| }
-  var <>onPluginControlLearned;  // { |pluginHash, controlType, controlIndex| }
 
-  info {
-    ("Supported ROTO-CONTROL Firmware Version: " ++ supportedFirmwareVersion).postln;
-    ("Serial API Version " ++ serialAPIVersion).postln;
-  }
+  classvar commands;
 
-  *new { |port|
-    port = port ?? { this.findRotoControlPort };
-    ^super.new.init(port);
-  }
-
-  *findRotoControlPort {
-    var iface, discoveredPort;
-    var lines = "ioreg -r -n Roto-Control -l -w0 | grep -E 'kUSBString|IOCalloutDevice'"
-      .unixCmdGetStdOut.split($\n);
-    lines.do { |l|
-      if(l.contains("kUSBString")) { iface = l.split($").at(3) };
-      if(l.contains("IOCalloutDevice") and: { iface == "Serial Config" }) {
-        discoveredPort = l.split($").at(3)
-      };
-    };
-    ^discoveredPort;
-  }
-
-  init { |port|
-    this.commands = Dictionary.with(*[
+  *initClass {
+    commands = Dictionary[
       'GET_FIRMWARE_VERSION' -> {
         RotoCommand.new(
           name: "GET FW VERSION",
@@ -166,8 +143,33 @@ RotoControl {
           responseDecoder: GenericResponseDecoder()
         )
       },
-    ]);
+    ];
+  }
 
+  info {
+    ("Supported ROTO-CONTROL Firmware Version: " ++ supportedFirmwareVersion).postln;
+    ("Serial API Version " ++ serialAPIVersion).postln;
+  }
+
+  *new { |port|
+    port = port ?? { this.findRotoControlPort };
+    ^super.new.init(port);
+  }
+
+  *findRotoControlPort {
+    var iface, discoveredPort;
+    var lines = "ioreg -r -n Roto-Control -l -w0 | grep -E 'kUSBString|IOCalloutDevice'"
+      .unixCmdGetStdOut.split($\n);
+    lines.do { |l|
+      if(l.contains("kUSBString")) { iface = l.split($").at(3) };
+      if(l.contains("IOCalloutDevice") and: { iface == "Serial Config" }) {
+        discoveredPort = l.split($").at(3)
+      };
+    };
+    ^discoveredPort;
+  }
+
+  init { |port|
     this.logger = RotoLogger.getInstance();
     try {
       this.serialHandler = SerialHandler.new(port);
@@ -199,7 +201,6 @@ RotoControl {
     midiHandler !? { midiHandler.stop };
   }
 
-  // Created on first use, so configuring controls doesn't require MIDI
   midiHandler {
     if (midiHandler.isNil) {
       midiHandler = RotoMIDIHandler.new;
@@ -215,10 +216,7 @@ RotoControl {
       if (subType == 3) {
         var mode = RotoMode.fromCode(payload[0]) ?? { payload[0] };
         var pageIndex = payload[1] div: 8;
-        this.logger.logInfo(
-          "NOTIFICATION — SET MODE: mode=" ++ mode
-            ++ " page=" ++ pageIndex
-        );
+        this.logger.logInfo("NOTIFICATION — SET MODE: mode=" ++ mode ++ " page=" ++ pageIndex);
         currentMode = mode;
         this.runCallback({ this.sendPendingDefaults });
         this.runCallback(onSetMode, mode, pageIndex);
@@ -250,32 +248,6 @@ RotoControl {
             ++ " controlIndex=" ++ controlIndex
         );
         this.runCallback(onMidiControlLearned, setupIndex, controlType, controlIndex);
-        ^this;
-      };
-    };
-
-    // Type 03: PLUGIN
-    if (type == 3) {
-      // 05: SET PLUGIN — payload: PH:8
-      if (subType == 5) {
-        var hash = this.pluginHashToString(payload);
-        this.logger.logInfo(
-          "NOTIFICATION — SET PLUGIN: hash=" ++ hash
-        );
-        this.runCallback(onSetPlugin, hash);
-        ^this;
-      };
-      // 0E: PLUGIN CONTROL LEARNED — payload: [PH:8, CT, CI]
-      if (subType == 14) {
-        var hash = this.pluginHashToString(payload[0..7]);
-        var controlType = RotoControlType.fromCode(payload[8]) ?? { payload[8] };
-        var controlIndex = payload[9];
-        this.logger.logInfo(
-          "NOTIFICATION — PLUGIN CONTROL LEARNED: hash=" ++ hash
-            ++ " controlType=" ++ controlType
-            ++ " controlIndex=" ++ controlIndex
-        );
-        this.runCallback(onPluginControlLearned, hash, controlType, controlIndex);
         ^this;
       };
     };
@@ -313,11 +285,6 @@ RotoControl {
     });
   }
 
-  // PH: 8-byte plugin hash, as a hex string e.g. "0123456789ABCDEF"
-  pluginHashToString { |bytes|
-    ^bytes.collect({ |b| b.asHexString(2) }).join;
-  }
-
   *showColours {
     RotoColours.drawColourPalette();
   }
@@ -327,18 +294,18 @@ RotoControl {
   }
 
   getFirmwareVersion {
-    var command = this.commands.at('GET_FIRMWARE_VERSION').value;
+    var command = commands.at('GET_FIRMWARE_VERSION').value;
     this.serialHandler.write(command);
   }
 
   getMode {
-    var command = this.commands.at('GET_MODE').value;
+    var command = commands.at('GET_MODE').value;
     command.onSuccess = { |cmd| currentMode = cmd.responseDecoder.mode };
     this.serialHandler.write(command);
   }
 
   setMode { |mode, pageIndex = 0|
-    var command = this.commands.at('SET_MODE').value;
+    var command = commands.at('SET_MODE').value;
     var message;
     var cl = [0, 2];
     var pageMultiple = 8;
@@ -372,23 +339,23 @@ RotoControl {
   }
 
   startConfigUpdate {
-    var command = this.commands.at('START_CONFIG_UPDATE').value;
+    var command = commands.at('START_CONFIG_UPDATE').value;
     this.serialHandler.write(command);
   }
 
   endConfigUpdate {
-    var command = this.commands.at('END_CONFIG_UPDATE').value;
+    var command = commands.at('END_CONFIG_UPDATE').value;
     this.serialHandler.write(command);
   }
 
   getCurrentSetup {
-    var command = this.commands.at('GET_CURRENT_SETUP').value;
+    var command = commands.at('GET_CURRENT_SETUP').value;
     command.onSuccess = { |cmd| currentSetupIndex = cmd.responseDecoder.setupIndex };
     this.serialHandler.write(command);
   }
 
   getSetup { |setupIndex|
-    var command = this.commands.at('GET_SETUP').value;
+    var command = commands.at('GET_SETUP').value;
     var cl = [0, 1];
 
     this.validateSetupIndex(setupIndex);
@@ -398,7 +365,7 @@ RotoControl {
   }
 
   setSetup { |setupIndex|
-    var command = this.commands.at('SET_SETUP').value;
+    var command = commands.at('SET_SETUP').value;
     var cl = [0, 1];
 
     this.validateSetupIndex(setupIndex);
@@ -412,7 +379,7 @@ RotoControl {
   }
 
   setSetupName { |setupIndex, setupName|
-    var command = this.commands.at('SET_SETUP_NAME').value;
+    var command = commands.at('SET_SETUP_NAME').value;
     var cl = [0, 14];
     var formattedName;
 
@@ -424,7 +391,7 @@ RotoControl {
   }
 
   getKnobControlConfig { |setupIndex, controlIndex|
-    var command = this.commands.at('GET_KNOB_CONTROL_CONFIG').value;
+    var command = commands.at('GET_KNOB_CONTROL_CONFIG').value;
     var cl = [0, 2];
 
     this.validateSetupIndex(setupIndex);
@@ -436,7 +403,7 @@ RotoControl {
   }
 
   getSwitchControlConfig { |setupIndex, controlIndex|
-    var command = this.commands.at('GET_SWITCH_CONTROL_CONFIG').value;
+    var command = commands.at('GET_SWITCH_CONTROL_CONFIG').value;
     var cl = [0, 2];
 
     this.validateSetupIndex(setupIndex);
@@ -447,7 +414,7 @@ RotoControl {
   }
 
   setControlKnobConfig { |rotoKnob|
-    var command = this.commands.at('SET_KNOB_CONTROL_CONFIG').value;
+    var command = commands.at('SET_KNOB_CONTROL_CONFIG').value;
 
     if (rotoKnob.class != RotoKnob) {
       Error("Argument must be a RotoKnob instance").throw;
@@ -459,7 +426,7 @@ RotoControl {
   }
 
   setControlSwitchConfig { |rotoSwitch|
-    var command = this.commands.at('SET_SWITCH_CONTROL_CONFIG').value;
+    var command = commands.at('SET_SWITCH_CONTROL_CONFIG').value;
 
     if (rotoSwitch.class != RotoSwitch) {
       Error("Argument must be a RotoSwitch instance").throw;
@@ -473,8 +440,8 @@ RotoControl {
   // Wraps a command in START/END CONFIG UPDATE as a group, so a failure aborts the payload.
   // END is always sent so the device's config session is closed even if START or the payload fails.
   writeConfigUpdate { |command|
-    var startCmd = this.commands.at('START_CONFIG_UPDATE').value;
-    var endCmd = this.commands.at('END_CONFIG_UPDATE').value;
+    var startCmd = commands.at('START_CONFIG_UPDATE').value;
+    var endCmd = commands.at('END_CONFIG_UPDATE').value;
 
     endCmd.alwaysRun = true;
 
@@ -527,12 +494,11 @@ RotoControl {
   // for incoming MIDI. A RotoSetup previously sent to the same setup stops listening (its busses are kept).
   // Values are reset to the spec defaults, and the controls move there once the configs are sent
   // if it's the current setup, otherwise the first time it's switched to.
-  // Doesn't switch to the setup, see setSetup
   sendSetup { |rotoSetup|
     var previous;
 
     if (rotoSetup.isKindOf(RotoSetup).not) {
-      this.logger.logError("Argument rotoSetup must be a RotoSetup");
+      this.logger.logError("Argument rotoSetup must be a RotoSetup instance.");
     };
 
     // Needed to know whether to move the controls once the configs are sent, see sendPendingDefaults.
@@ -575,7 +541,7 @@ RotoControl {
   }
 
   clearMidiSetup {|setupIndex|
-    var command = this.commands.at('CLEAR_MIDI_SETUP').value;
+    var command = commands.at('CLEAR_MIDI_SETUP').value;
     var message;
     var cl = [0, 1];
 
@@ -589,7 +555,7 @@ RotoControl {
 
   // controlType: \knob or \switch
   clearControlConfig { |setupIndex, controlType, controlIndex|
-    var command = this.commands.at('CLEAR_CONTROL_CONFIG').value;
+    var command = commands.at('CLEAR_CONTROL_CONFIG').value;
     var cl = [0, 3];
 
     this.validateSetupIndex(setupIndex);
