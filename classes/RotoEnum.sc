@@ -23,8 +23,6 @@ RotoEnum {
     ^this.symbols.collect { |symbol| "\\" ++ symbol }.join(", ");
   }
 
-  // Throws unless symbol is one of this enum's symbols
-  // context prefixes the error message
   *validate { |symbol, context|
     if (this.includes(symbol).not) {
       RotoLogger.getInstance.logError(
