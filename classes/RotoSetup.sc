@@ -1,40 +1,3 @@
-// A set of ControlSpecs mapped onto the knobs and switches of one ROTO setup.
-// The same spec lists generate the RotoKnob/RotoSwitch configs and map incoming CC values.
-//
-// knobs and switches are Arrays of key -> entry, in control order (control index 0, 1, 2...).
-// Keys must be unique across both.
-//
-// Knob entry: anything that responds to asSpec (ControlSpec, Symbol, [min, max, warp...]), or
-// an Event with optional keys: spec, name, colour, hapticMode, steps
-//
-// Switch entry: \push, \toggle, a spec (-> \toggle, with steps if the spec is stepped), or
-// an Event with optional keys: hapticMode, spec, name, colour, ledOnColour, ledOffColour, steps
-// The default switch spec is 0 or 1.
-//
-// defaults is an Event of colour, ledOnColour and/or ledOffColour applied to every control,
-// overridden by an entry's own Event. ledOnColour/ledOffColour only affect switches.
-//
-// channel defaults to (index % 16) + 1, so RotoSetups on different setups don't receive each other's CCs.
-// Setups 16 apart (e.g. 0 and 16) share a channel: pass channel explicitly if both are in use.
-//
-// name is the setup name shown on the device (up to 12 characters), set by RotoControl.sendSetup if given.
-//
-// ~setup = RotoSetup(index: 0, name: "MY SKETCH", defaults: (colour: 5, ledOnColour: 14),
-//   knobs: [
-//     \cutoff -> \freq,
-//     \res    -> [0, 1],
-//     \wave   -> ControlSpec(0, 3, step: 1),      // -> \step, 4 steps named "0".."3"
-//     \pan    -> (spec: \pan, colour: 22),        // bipolar -> \centerIndent
-//   ],
-//   switches: [
-//     \trig   -> \push,
-//     \mute   -> (hapticMode: \toggle, ledOnColour: 14),
-//     \octave -> [-1, 1, \lin, 1],                 // -> \toggle cycling "-1", "0", "1"
-//   ]
-// );
-// ~setup[\trig].action = { |value| if (value > 0) { Synth(\kick) } };
-// ~setup.cutoff  // same as ~setup[\cutoff]
-// ~rotoControl.sendSetup(~setup);  // sends the configs and starts listening for MIDI
 RotoSetup {
   const maxControls = 32;
   const maxNumSteps = 16;
@@ -45,7 +8,6 @@ RotoSetup {
   var lookup;
   var <handler;
 
-  // Switch CCs default to the 32 after the knob CCs so the two never collide
   *new { |index = 0, name, channel, knobs, switches, ccOffset = 0, switchCcOffset, defaults|
     ^super.new.init(
       index,
@@ -54,7 +16,7 @@ RotoSetup {
       knobs,
       switches,
       ccOffset,
-      switchCcOffset ?? { ccOffset + maxControls },
+      switchCcOffset ?? { ccOffset + maxControls }, // Switch CCs default to the 32 after the knob CCs as to not collide
       defaults
     );
   }
@@ -75,13 +37,23 @@ RotoSetup {
 
     argKnobs = argKnobs ?? [];
     argSwitches = argSwitches ?? [];
+
     this.validateControls(argKnobs, ccOffset, "knobs");
     this.validateControls(argSwitches, switchCcOffset, "switches");
 
     knobParams = argKnobs.collect { |assoc, i| this.makeKnobParam(assoc.key, assoc.value, i) };
     switchParams = argSwitches.collect { |assoc, i| this.makeSwitchParam(assoc.key, assoc.value, i) };
 
+    this.prCreateLookup;
+
+    if ((knobParams.collect(_.cc).asSet & switchParams.collect(_.cc).asSet).notEmpty) {
+      Error("RotoSetup: knob and switch CCs overlap, check ccOffset and switchCcOffset").throw;
+    };
+  }
+
+  prCreateLookup {
     lookup = IdentityDictionary.new;
+
     this.params.do { |param|
       if (lookup[param.key].notNil) { Error("RotoSetup: duplicate key %".format(param.key)).throw };
       lookup[param.key] = param;
@@ -89,10 +61,6 @@ RotoSetup {
       if (this.respondsTo(param.key)) {
         Error("RotoSetup: key % clashes with a RotoSetup method, choose another key".format(param.key)).throw;
       };
-    };
-
-    if ((knobParams.collect(_.cc).asSet & switchParams.collect(_.cc).asSet).notEmpty) {
-      Error("RotoSetup: knob and switch CCs overlap, check ccOffset and switchCcOffset").throw;
     };
   }
 
@@ -263,110 +231,5 @@ RotoSetup {
   free {
     this.params.do(_.free);
     handler = nil;
-  }
-}
-
-// One spec on one knob or switch. Holds the last raw (0.0-1.0) value and a bus with the mapped value.
-// Pbind(\cutoff, param) and Synth(\x, [\cutoff, param]) both work directly.
-RotoParam {
-  var <key, <spec, <config; // config is a RotoKnob or RotoSwitch
-  var <raw; // last received 0.0-1.0 value, nil until the control is touched
-  var <bus; // mapped value, on Server.default. Replaced on every server boot, see allocBus
-  var <>action; // { |value, param| }, called with the mapped value on every change
-  var handler, handlerAction, bootAction;
-
-  *new { |key, spec, config|
-    ^super.new.init(key, spec, config);
-  }
-
-  init { |argKey, argSpec, argConfig|
-    key = argKey;
-    spec = argSpec;
-    config = argConfig;
-    this.allocBus;
-    bootAction = { this.allocBus; };
-    ServerBoot.add(bootAction, Server.default);
-  }
-
-  // The server resets its bus allocator and bus values on boot, so the old index may be given
-  // to something else. Allocate a fresh bus and restore the current value.
-  // The old bus isn't freed, as its index now belongs to the new allocator.
-  allocBus {
-    bus = Bus.control(Server.default, 1);
-    bus.set(this.value);
-  }
-
-  isKnob { ^config.isKindOf(RotoKnob); }
-
-  isSwitch { ^config.isKindOf(RotoSwitch); }
-
-  channel { ^config.channel; }
-
-  cc { ^config.param }
-
-  // Mapped value; spec.default until the control is touched
-  value {
-    ^if (raw.isNil) { spec.default } { spec.map(raw) };
-  }
-
-  listen { |argHandler|
-    this.unlisten;
-    handler = argHandler;
-    raw = handler.getValueForControl(this.channel, this.cc) !? { |val| this.snap(val) };
-    handlerAction = { |val|
-      raw = this.snap(val);
-      bus.set(this.value);
-      action.value(this.value, this);
-    };
-    handler.addAction(this.channel, this.cc, handlerAction);
-    bus.set(this.value);
-  }
-
-  unlisten {
-    if (handler.notNil) {
-      handler.removeAction(this.channel, this.cc, handlerAction);
-      handler = nil;
-    };
-  }
-
-  // Forget the last received value, so value is spec.default again until the control is touched.
-  // Doesn't move the control on the device, see sendToDevice
-  reset {
-    raw = nil;
-    handler !? { handler.storeValue(this.channel, this.cc, nil) };
-    bus.set(this.value);
-  }
-
-  // Moves the control on the device to raw, or spec.default if untouched. Needs to be listening.
-  // Push switches are skipped: they only send.
-  sendToDevice {
-    if (handler.isNil or: { this.isSwitch and: { config.hapticMode == \push } }) { ^this };
-    handler.sendValue(this.channel, this.cc, raw ?? { spec.unmap(spec.default) });
-  }
-
-  // 7-bit CC has no exact centre: the centre indent sends 64, which is 64/127 not 0.5
-  snap { |val|
-    if ((config.hapticMode == \centerIndent) and: { (val * 127).round == 64 }) { ^0.5 };
-    ^val;
-  }
-
-  kr { ^bus.kr }
-
-  asMap { ^bus.asMap }
-
-  asControlInput { ^this.asMap; }
-
-  asStream { ^Routine { loop { this.value.yield; } } }
-
-  asPattern { ^Pfunc { this.value; } }
-
-  free {
-    this.unlisten;
-    ServerBoot.remove(bootAction, Server.default);
-    bus.free;
-  }
-
-  printOn { |stream|
-    stream << this.class.name << "(" << key << ": " << this.value << ")";
   }
 }
