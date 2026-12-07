@@ -1,9 +1,19 @@
 # Roto-Collider
 
-A SuperCollider Quark providing configuration as code for [Roto-Control](https://www.melbourneinstruments.com/rotocontrol) by Melbourne Instruments.
+A [SuperCollider](https://supercollider.github.io/) Quark providing configuration as sclang code for [Roto-Control](https://www.melbourneinstruments.com/rotocontrol) by Melbourne Instruments.
 
 - **Store your Roto-Control configuration within your SuperCollider project/composition**
 - **Update configurations contextually via code**
+- **Pair each knob or switch with a ControlSpec for simple parameter design and named usage**
+- **Receive Roto-Control MIDI data seamlessly**
+
+
+There are two ways of configuring and updating controls:
+
+1. [Configure via `Spec`s](#configuring-the-controls-via-controlspec) (suggested — handles parameter design and MIDI data)
+2. [Configure using RotoKnob & RotoSwitch](#configuring-the-controls-via-rotoknob--rotoswitch) (for basic code as device configuration only)
+
+*So far only the MIDI configuration mode has been implemented, not the Plugin Mode.*
 
 ## Installation
 
@@ -19,17 +29,6 @@ A SuperCollider Quark providing configuration as code for [Roto-Control](https:/
 
 Ensure your Roto-Control device is connected and the serial port is accessible before use (make sure ROTO-SETUP is closed).
 
-## Features
-
-- **Device Querying**: Retrieve firmware version and current mode.
-- **Knob Configuration**: Configure MIDI knobs with modes (CC/NRPN, 7/14-bit), channels, parameters, value ranges, names (up to 12 characters), color schemes (83 available), and haptic feedback (300-degree rotation, N-step with names, center indents).
-- **Batch Configuration**: Apply multiple knob and switch settings at once.
-- **Setups**: Turn ControlSpecs into knob and switch configs, and map incoming values through them to busses, patterns and synths.
-- **MIDI Input**: Incoming CC values as 0.0-1.0, with per-control callbacks.
-- **Asynchronous Communication**: Serial I/O with timeouts, logging, and error handling.
-- **Color Palette Viewer**: Use `RotoControl.showColours` to browse and identify color schemes.
-
-So far only the MIDI configuration mode has been implemented, not the Plugin Mode.
 
 ## Usage
 
@@ -51,21 +50,17 @@ r.setLogLevel(\info);
 
 // To test the connection you can query device status
 r.getFirmwareVersion;  // Should post to console e.g. FW Version: 2.1.0 : (git commit) ae3bf1f
-r.getMode;  // Should post to console e.g. RotoControl Mode: [ midi ] - Page Index : 0
+r.getMode;  // Should post to console e.g. RotoControl Mode: mode=midi page=0
 
 // Switch mode and page (\midi: pages 0-3, \plugin: pages 0-7, \mix)
 r.setMode(\midi, 0);
 ```
 
-### Configuring the controls
+### Configuring the controls via RotoKnob & RotoSwitch
 
-```supercollider
-r.setSetupName(1, "my synthdef");
-```
+#### RotoKnob
 
-#### Knobs
-
-Each haptic mode has its own constructor, taking only the args that apply to that mode:
+Each haptic mode has its own convenience constructor, taking only the args that apply to that mode:
 
 | Constructor | Haptic behaviour | Mode-specific args |
 |---|---|---|
@@ -92,6 +87,8 @@ knob = RotoKnob.knob(
 r.setControlKnobConfig(knob);
 ```
 
+e.g.
+
 ```supercollider
 RotoKnob.step(setup: 0, control: 1, name: "Wave", steps: ["sin", "saw", "sqr", "tri"]);
 RotoKnob.centerIndent(setup: 0, control: 2, name: "Pan");
@@ -107,7 +104,8 @@ RotoKnob.knob(setup: 0, control: 3, name: "Cutoff", controlMode: \cc14, maxValue
 | `RotoSwitch.push` | Momentary | — |
 | `RotoSwitch.toggle` | Latching | `steps` (none, or 2-16 strings) |
 
-Switches take the same common args as knobs, plus `ledOnColour` and `ledOffColour` (0-82). `ledOnColour` defaults to 5 (bright green), `ledOffColour` to 70 (near-black). `controlMode` additionally accepts `\programChange` and `\note`.
+
+`RotoSwitche` takes the same common arguments as `RotoKnob`, plus `ledOnColour` and `ledOffColour` (0-82). `controlMode` additionally accepts `\programChange` and `\note`.
 
 ```supercollider
 switch = RotoSwitch.toggle(setup: 0, control: 0, name: "Mute", ledOnColour: 5, ledOffColour: 0);
@@ -163,28 +161,19 @@ r.setControls(knobs, switches);
 )
 ```
 
-### Receiving MIDI
+### Configuring the controls via ControlSpec
 
-`RotoMIDIHandler` listens for CCs from the Roto-Control and stores the last value of each as 0.0-1.0, per channel (1-16, matching `RotoKnob`/`RotoSwitch`) and CC number. Only 7-bit CC is handled so far.
+A `RotoSetup` maps a list of `ControlSpec`s onto the knobs and switches of one setup at a time. These specs map more directly onto the actual parameters you want to design, allowing you to think in ranges relating to music rather than MIDI values. They can then be used in `SynthDef`, patterns or generic code.
 
-`RotoControl` owns one, created and started the first time it's needed (e.g. by `sendSetup`), so you don't usually create it yourself. Configuring controls without a `RotoSetup` doesn't touch MIDI.
+By sending this list to the device it creates:
+- `RotoKnob`/`RotoSwitch` objects for that setup, as defined
+- MIDI listener which receives incoming Roto-Control data as you move the controls
+- `kr` rate `Bus` on the server for each control, storing the incoming MIDI CCs as normalised 0.0-1.0 values
+- `ControlSpec` for each control
+    - map the 0.0-1.0 `Bus` value to your meaningful parameter range defined in the `ControlSpec`
+    - unmap `ControlSpec` values back to 0.0-1.0 values
 
-```supercollider
-m = r.midiHandler;  // inits MIDIClient if needed, throws if the device isn't found
-
-m.getValueForControl(1, 0);  // last value for channel 1, CC 0 (nil until received)
-
-// Call a function with the 0.0-1.0 value on every change
-f = { |val| val.postln };
-m.addAction(1, 0, f);
-m.removeAction(1, 0, f);
-```
-
-The handler doesn't create busses; each `RotoSetup` control has its own bus holding the mapped value (see below). For 0.0-1.0 on the server, give the control a `[0, 1]` spec.
-
-### Setups
-
-A `RotoSetup` maps a list of ControlSpecs onto the knobs and switches of one setup. The same list generates the `RotoKnob`/`RotoSwitch` configs and maps incoming values, so the device and your code can't drift apart.
+The same list generates the `RotoKnob`/`RotoSwitch` configs and maps incoming values, so the device and your code can't drift apart.
 
 ```supercollider
 (
@@ -219,7 +208,6 @@ r.sendSetups([~drums, ~synth]);
 
 `r.setups` holds the last `RotoSetup` sent to each setup. Sending a new one to the same setup (e.g. re-evaluating its code) stops the old one listening; its busses are kept so running synths don't break.
 
-#### Defining controls
 
 Each item is `key -> entry`. Order sets the control index (0-31: 0-7 is page 1, 8-15 page 2...). Keys must be unique across knobs and switches.
 
@@ -245,14 +233,11 @@ Switch entries are `\push`, `\toggle`, a spec (a toggle; more than 2 discrete va
 
 `defaults` applies `colour`, `ledOnColour` and `ledOffColour` to every control, overridden by an item's own Event. The LED colours only affect switches.
 
-#### MIDI channel and CCs
+```supercollider
+r.setSetupName(1, "my synthdef");
+```
 
-All controls use `\cc7`.
-
-- `channel` defaults to `(index % 16) + 1`, so `RotoSetup`s on different setups don't receive each other's CCs. Setups 16 apart share a channel, so pass `channel` explicitly if you use both.
-- Knob CCs are `ccOffset + index` (default 0), switch CCs are `switchCcOffset + index` (default `ccOffset + 32`).
-
-#### Using values
+##### Using values
 
 ```supercollider
 ~setup.cutoff                       // same as ~setup[\cutoff], completes in editors that list keys
@@ -269,7 +254,7 @@ Ndef(\x, { LPF.ar(Saw.ar(100), ~setup[\cutoff].kr) })
 ~setup[\trig].action = { |value, param| if (value > 0) { Synth(\kick) } };
 ```
 
-#### Control positions
+##### Control positions
 
 `sendSetup` resets values to the spec defaults and moves the knobs and toggles there: straight away if it's the current setup, otherwise the first time you switch to it. After that the device remembers positions across setup and page changes itself. Push switches aren't moved.
 
@@ -289,6 +274,9 @@ You can reference the IDs of the available colours by opening a colour palette.
 ```supercollider
 // Open color palette viewer
 RotoControl.showColours;
+
+// Open as a swatch grid (toggle with the button in the window)
+RotoControl.showColours(\swatch);
 ```
 
 ![roto-control colours](./screenshots/roto-control-colours.png)
