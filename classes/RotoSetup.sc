@@ -99,13 +99,13 @@ RotoSetup {
     steps = if (hapticMode == \step) { opts[\steps] ?? { this.stepNamesFor(spec) } } { [] };
 
     knob = RotoKnob(
-      setup: index,
-      control: controlIndex,
-      controlMode: \cc7,
-      channel: channel,
-      param: ccOffset + controlIndex,
+      setup: opts[\setup] ?? index,
+      control: opts[\control] ?? controlIndex,
+      controlMode: opts[\controlMode],
+      channel: opts[\channel] ?? channel,
+      param: opts[\param] ?? { ccOffset + controlIndex },
       name: (opts[\name] ?? key).asString,
-      colour: opts[\colour] ?? 0,
+      colour: opts[\colour],
       hapticMode: hapticMode,
       steps: steps
     );

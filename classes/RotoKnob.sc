@@ -1,11 +1,23 @@
 RotoKnob {
-  const max14Bit = 16383;
-  const max7Bit = 127;
+  classvar <>defaultControlMode = \cc7;
 
-  var <>setup, <>control, <>controlMode, <>channel;
-  var <>param, <>nrpnAddress, <>minValue, <>maxValue;
-  var <>name, <>colour, <>hapticMode;
-  var <>indentPosition1, <>indentPosition2, <>steps;
+  const kMax14Bit = 16383;
+  const kMax7Bit = 127;
+
+  var <>setup;
+  var <>control;
+  var <>controlMode;
+  var <>channel;
+  var <>param;
+  var <>nrpnAddress;
+  var <>minValue;
+  var <>maxValue;
+  var <>name;
+  var <>colour;
+  var <>hapticMode;
+  var <>indentPosition1;
+  var <>indentPosition2;
+  var <>steps;
   var <>logger;
 
   // *new method with explicit arguments and default values
@@ -91,7 +103,7 @@ RotoKnob {
     );
   }
 
-  // Indents are fixed at 64 (centre), see defaultIndentPosition
+  // Indents are fixed at 64 (centre), see prDefaultIndentPosition
   *centerIndent {
     |
       setup, control, controlMode, channel, param, nrpnAddress, minValue, maxValue,
@@ -114,116 +126,146 @@ RotoKnob {
 
   // init method remains the same, expecting an Event
   init { |args|
+    var allArgs = ();
     logger = RotoLogger.getInstance();
 
-    // Ensure args is an Event (this line is still useful as a safeguard
-    // if init is ever called directly with something other than an Event)
-    args = args.asEvent;
+    // Ensure args is an Event and fill out missing keys with default values
+    allArgs = this.prProvideDefaultArgs(args.asEvent);
+
+    this.prValidateOptions(allArgs);
 
     setup            = args.at(\setup)            ?? 0;
     control          = args.at(\control)          ?? 0;
-    controlMode      = args.at(\controlMode)      ?? \cc7;
+    controlMode      = args.at(\controlMode)      ?? defaultControlMode;
     channel          = args.at(\channel)          ?? 1;
     param            = args.at(\param)            ?? 0;
     nrpnAddress      = args.at(\nrpnAddress)      ?? 0;
     minValue         = args.at(\minValue)         ?? 0;
-    maxValue         = args.at(\maxValue)         ?? { if(ControlMode.is14Bit(controlMode)) { max14Bit } { max7Bit } };
+    maxValue         = args.at(\maxValue)         ?? { if(ControlMode.is14Bit(controlMode)) { kMax14Bit } { kMax7Bit } };
     name             = args.at(\name)             ?? "";
     colour           = args.at(\colour)           ?? 0;
     hapticMode       = args.at(\hapticMode)       ?? \knob;
     // ROTO-SETUP stores centre-indent knobs with both indents at 64 (0x40) rather than unused (0xFF)
-    indentPosition1  = args.at(\indentPosition1)  ?? { this.defaultIndentPosition };
-    indentPosition2  = args.at(\indentPosition2)  ?? { this.defaultIndentPosition };
+    indentPosition1  = args.at(\indentPosition1)  ?? { this.prDefaultIndentPosition };
+    indentPosition2  = args.at(\indentPosition2)  ?? { this.prDefaultIndentPosition };
     steps            = args.at(\steps)            ?? [];
 
-    // Validation
-    ControlMode.validate(controlMode, "RotoKnob.new: controlMode");
-    if (ControlMode.isCC(controlMode).not and: { ControlMode.isNRPN(controlMode).not }) {
-      this.logger.logError(
-        "RotoKnob.new: controlMode must be one of \\cc7, \\cc14, \\nrpn7, \\nrpn14"
-      );
-    };
-    RotoKnobHapticMode.validate(hapticMode, "RotoKnob.new: hapticMode");
+    ^this;
+  }
 
-    if ((setup < 0) or: (setup > 63)) {
+  prProvideDefaultArgs { |args|
+    var allArgs = ();
+
+    allArgs[\setup]            = args.at(\setup)            ?? 0;
+    allArgs[\control]          = args.at(\control)          ?? 0;
+    allArgs[\controlMode]      = args.at(\controlMode)      ?? defaultControlMode;
+    allArgs[\channel]          = args.at(\channel)          ?? 1;
+    allArgs[\param]            = args.at(\param)            ?? 0;
+    allArgs[\nrpnAddress]      = args.at(\nrpnAddress)      ?? 0;
+    allArgs[\minValue]         = args.at(\minValue)         ?? 0;
+    allArgs[\maxValue]         = args.at(\maxValue)         ?? {
+      if(ControlMode.is14Bit(args.at(\controlMode))) { kMax14Bit } { kMax7Bit }
+    };
+    allArgs[\name]             = args.at(\name)             ?? "";
+    allArgs[\colour]           = args.at(\colour)           ?? 0;
+    allArgs[\hapticMode]       = args.at(\hapticMode)       ?? \knob;
+    allArgs[\indentPosition1]  = args.at(\indentPosition1)  ?? { this.prDefaultIndentPosition };
+    allArgs[\indentPosition2]  = args.at(\indentPosition2)  ?? { this.prDefaultIndentPosition };
+    allArgs[\steps]            = args.at(\steps)            ?? [];
+
+    ^allArgs;
+  }
+
+  prValidateOptions { |eventArgs|
+    ControlMode.validate(eventArgs.at(\controlMode), "RotoKnob.new: controlMode");
+    RotoKnobHapticMode.validate(eventArgs.at(\hapticMode), "RotoKnob.new: hapticMode");
+
+    if ((eventArgs.at(\setup) < 0) or: (eventArgs.at(\setup) > 63)) {
       this.logger.logError("RotoKnob.new: setup must be between 0 and 63 (inclusive).");
     };
 
-    if ((control < 0) or: (control > 31)) {
+    if ((eventArgs.at(\control) < 0) or: (eventArgs.at(\control) > 31)) {
       this.logger.logError("RotoKnob.new: control must be between 0 and 31 (inclusive).");
     };
 
-    if ((channel) < 1 or: (channel > 16)) {
+    if ((eventArgs.at(\channel)) < 1 or: (eventArgs.at(\channel) > 16)) {
       this.logger.logError("RotoKnob.new: channel must be between 1 and 16 (inclusive).");
     };
 
-    if ((ControlMode.isCC(controlMode)) and: (nrpnAddress != 0)) {
+    if ((ControlMode.isCC(eventArgs.at(\controlMode))) and: (eventArgs.at(\nrpnAddress) != 0)) {
       this.logger.logError(
         "RotoKnob.new: If controlMode is \\cc7 or \\cc14, nrpnAddress must be 0."
       );
     };
 
-    if (ControlMode.is7Bit(controlMode)) {
-      if ((minValue < 0) or: (minValue > max7Bit)) {
+    if (ControlMode.is7Bit(eventArgs.at(\controlMode))) {
+      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > kMax7Bit)) {
         this.logger.logError(
-          "RotoKnob.new: minValue must be between 0 and " ++ max7Bit ++ " (inclusive)."
+          "RotoKnob.new: minValue must be between 0 and " ++ kMax7Bit ++ " (inclusive)."
         );
       };
 
-      if ((maxValue < 0) or: (maxValue > max7Bit)) {
+      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > kMax7Bit)) {
         this.logger.logError(
-          "RotoKnob.new: maxValue must be between 0 and " ++ max7Bit ++ " (inclusive)."
-        );
-      };
-    };
-
-    if (ControlMode.is14Bit(controlMode)) {
-      if ((minValue < 0) or: (minValue > max14Bit)) {
-        this.logger.logError(
-          "RotoKnob.new: minValue must be between 0 and " ++ max14Bit ++ " (inclusive)."
-        );
-      };
-
-      if ((maxValue < 0) or: (maxValue > max14Bit)) {
-        this.logger.logError(
-          "RotoKnob.new: maxValue must be between 0 and " ++ max14Bit ++ " (inclusive)."
+          "RotoKnob.new: maxValue must be between 0 and " ++ kMax7Bit ++ " (inclusive)."
         );
       };
     };
 
+    if (ControlMode.is14Bit(eventArgs.at(\controlMode))) {
+      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > kMax14Bit)) {
+        this.logger.logError(
+          "RotoKnob.new: minValue must be between 0 and " ++ kMax14Bit ++ " (inclusive)."
+        );
+      };
 
-    if (hapticMode == \step) {
-      if ((indentPosition1 != 255) or: (indentPosition2 != 255)) {
+      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > kMax14Bit)) {
+        this.logger.logError(
+          "RotoKnob.new: maxValue must be between 0 and " ++ kMax14Bit ++ " (inclusive)."
+        );
+      };
+    };
+
+    if (eventArgs.at(\hapticMode) == \step) {
+      if ((eventArgs.at(\indentPosition1) != 255) or: (eventArgs.at(\indentPosition2) != 255)) {
         this.logger.logError(
           "RotoKnob.new: Do not provide indent position values for hapticMode \\step"
         );
       };
     } {
-      if ((indentPosition1 != 255) and: ((indentPosition1 < 0) or: (indentPosition1 > max7Bit))) {
+      if (
+        (eventArgs.at(\indentPosition1) != 255) and: ((eventArgs.at(\indentPosition1) < 0) or: (eventArgs.at(
+          \indentPosition1
+        ) > kMax7Bit))
+      ) {
         this.logger.logError("RotoKnob.new: indentPosition1 must be between 0 and 127 (inclusive)");
       };
-      if ((indentPosition2 != 255) and: ((indentPosition2 < 0) or: (indentPosition2 > max7Bit))) {
+      if (
+        (eventArgs.at(\indentPosition2) != 255) and: ((eventArgs.at(\indentPosition2) < 0) or: (eventArgs.at(
+          \indentPosition2
+        ) > kMax7Bit))
+      ) {
         this.logger.logError("RotoKnob.new: indentPosition2 must be between 0 and 127 (inclusive)");
       };
     };
 
-        if ((steps != []) and: (hapticMode != \step)) {
-            this.logger.logError("RotoKnob.new: Steps can only be provided for hapticMode \\step");
-        };
+    if ((eventArgs.at(\steps) != []) and: (eventArgs.at(\hapticMode) != \step)) {
+        this.logger.logError("RotoKnob.new: Steps can only be provided for hapticMode \\step");
+    };
 
-    if (hapticMode == \step) {
-      if (steps.size < 2) {
+    if (eventArgs.at(\hapticMode) == \step) {
+      if (eventArgs.at(\steps).size < 2) {
         this.logger.logError(
           "RotoKnob.new: You must provide at least 2 steps for hapticMode \\step"
         );
       };
-      if (steps.size > 16) {
+      if (eventArgs.at(\steps).size > 16) {
         this.logger.logError(
           "RotoKnob.new: You must provide no more than 16 steps for hapticMode \\step"
         );
       };
 
-      steps.do { |name, i|
+      eventArgs.at(\steps).do { |name, i|
         if (name.isKindOf(String).not) {
           this.logger.logError(
             "RotoKnob.new: All steps must be strings (element at control " ++ i.asString ++ " is not a string)."
@@ -232,19 +274,17 @@ RotoKnob {
       };
     };
 
-    if ((colour < 0) or: (colour > 82)) {
+    if ((eventArgs.at(\colour) < 0) or: (eventArgs.at(\colour) > 82)) {
       this.logger.logError("colour must be between 0 and 82");
     };
-
-    ^this;
   }
 
-  defaultIndentPosition {
+  prDefaultIndentPosition {
     // 64 = centre of the 0-127 range; 255 = unused
     ^if (hapticMode == \centerIndent) { 64 } { 255 };
   }
 
-  getMSBLSB {
+  prGetMSB_LSB {
     arg value;
     var msb, lsb;
     // Ensure the input is an integer and within a reasonable range if desired
@@ -272,7 +312,7 @@ RotoKnob {
     ^ [msb, lsb];
   }
 
-  stepsToBytes {
+  prStepsToBytes {
     // Concatonates all of the haptic name steps as truncated ASCII arrays
     var bytes = List.new();
 
@@ -308,7 +348,7 @@ RotoKnob {
     var start = [90, 2, 7];
     var cl, si, ci, cm, cc, cp, na, mn, mx, cn, cs, hm, ip1, ip2, hs, sn;
 
-    cl = this.getMSBLSB(29 + (this.steps.size * 13));
+    cl = this.prGetMSB_LSB(29 + (this.steps.size * 13));
 
     si = this.setup;
     ci = this.control;
@@ -317,9 +357,9 @@ RotoKnob {
     cc = this.channel;
     cp = this.param;
 
-    na = if (ControlMode.isNRPN(controlMode)) {this.getMSBLSB(this.nrpnAddress)} {[0, 0]};
-    mn = if (ControlMode.is7Bit(controlMode)) {[0, this.minValue]} {this.getMSBLSB(this.minValue)};
-    mx = if (ControlMode.is7Bit(controlMode)) {[0, this.maxValue]} {this.getMSBLSB(this.maxValue)};
+    na = if (ControlMode.isNRPN(controlMode)) {this.prGetMSB_LSB(this.nrpnAddress)} {[0, 0]};
+    mn = if (ControlMode.is7Bit(controlMode)) {[0, this.minValue]} {this.prGetMSB_LSB(this.minValue)};
+    mx = if (ControlMode.is7Bit(controlMode)) {[0, this.maxValue]} {this.prGetMSB_LSB(this.maxValue)};
     cn = this.name.toNullTerminatedASCIIArray();
 
     cs = this.colour;
@@ -328,7 +368,7 @@ RotoKnob {
     ip2 = this.indentPosition2;
 
     hs = this.steps.size;
-        sn = if (this.hapticMode == \step) { this.stepsToBytes() } { [] };
+    sn = if (this.hapticMode == \step) { this.prStepsToBytes() } { [] };
 
     // Combine all the elements, both lists and individual values can be joined
     message = start ++ cl ++ [si, ci, cm, cc, cp] ++ na ++ mn ++ mx ++ cn ++ [cs, hm, ip1, ip2, hs] ++ sn;
