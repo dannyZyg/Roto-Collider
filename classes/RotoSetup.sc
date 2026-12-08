@@ -218,11 +218,6 @@ RotoSetup {
     handler = nil;
   }
 
-  // Back to spec defaults, see RotoParam.reset
-  reset {
-    this.params.do(_.reset);
-  }
-
   // Moves the controls on the device to their current values, see RotoParam.sendToDevice
   sendToDevice {
     this.params.do(_.sendToDevice);

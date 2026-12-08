@@ -3,15 +3,10 @@ RotoControl {
   const <serialAPIVersion = '1.3';
   var <>logger;
   var <>serialHandler;
-  var >midiHandler;
+  var <>midiHandler;
   var <setups;
-  var <currentMode, <currentSetupIndex;
-  var pendingDefaults; // setup indices sent by sendSetup whose controls haven't been moved to the defaults yet
-
-  // Seconds to wait before moving the controls. ROTO resets its knob positions shortly after acknowledging
-  // a config update, and gives no signal when it's done (a GET MODE round trip comes back before the reset),
-  // so CCs sent any sooner are lost. 0.2 worked in testing; 0.5 leaves a margin.
-  var <>defaultsDelay = 0.5;
+  var <currentMode;
+  var <currentSetupIndex;
 
   // Notification callbacks, called when ROTO reports a change made on the device.
   // They run on SystemClock: wrap GUI code in { }.defer
@@ -171,6 +166,10 @@ RotoControl {
 
   init { |port|
     this.logger = RotoLogger.getInstance();
+    this.midiHandler = RotoMIDIHandler.getInstance();
+
+    this.midiHandler.listen();
+
     try {
       this.serialHandler = SerialHandler.new(port);
       this.serialHandler.setNotificationAction({ |type, subType, payload|
@@ -187,7 +186,6 @@ RotoControl {
     };
 
     setups = IdentityDictionary.new;
-    pendingDefaults = Set.new;
 
     ^this;
   }
@@ -197,16 +195,8 @@ RotoControl {
   }
 
   stop {
-    this.serialHandler.stop();
-    midiHandler !? { midiHandler.stop };
-  }
-
-  midiHandler {
-    if (midiHandler.isNil) {
-      midiHandler = RotoMIDIHandler.new;
-      midiHandler.listen;
-    };
-    ^midiHandler;
+    this.serialHandler !? { this.serialHandler.stop };
+    this.midiHandler !? { this.midiHandler.stop };
   }
 
   handleNotification { |type, subType, payload|
@@ -218,7 +208,6 @@ RotoControl {
         var pageIndex = payload[1] div: 8;
         this.logger.logInfo("NOTIFICATION — SET MODE: mode=" ++ mode ++ " page=" ++ pageIndex);
         currentMode = mode;
-        this.runCallback({ this.sendPendingDefaults });
         this.runCallback(onSetMode, mode, pageIndex);
         ^this;
       };
@@ -233,7 +222,6 @@ RotoControl {
           "NOTIFICATION — SET SETUP: setupIndex=" ++ setupIndex
         );
         currentSetupIndex = setupIndex;
-        this.runCallback({ this.sendPendingDefaults });
         this.runCallback(onSetSetup, setupIndex);
         ^this;
       };
@@ -267,22 +255,40 @@ RotoControl {
     };
   }
 
-  // Moves the device's controls to the current values of the RotoSetup on the current setup,
-  // so they come back where they were left after a setup or page change.
-  // Sends every control, not just the current page's.
-  // Moves the current setup's controls to the spec defaults if sendSetup hasn't done so yet.
-  // Only needed once per sendSetup: ROTO remembers control positions across setup and page changes.
-  sendPendingDefaults {
-    var index = currentSetupIndex;
+  // Moves the control on the device to the value stored on the bus, or spec.default.
+  sendDeviceCC {|rotoParam|
+    var val;
+    var mappedVal;
 
-    if (currentMode.notNil and: { currentMode != \midi }) { ^this };
-    if (pendingDefaults.includes(index).not) { ^this };
+    if (rotoParam.class != RotoParam) {
+      Error("sendDeviceCC input must be RotoParam. Received %.".format(rotoParam.class)).throw;
+    };
 
-    pendingDefaults.remove(index);
-    SystemClock.sched(defaultsDelay, {
-      setups[index] !? { |rotoSetup| rotoSetup.sendToDevice };
-      nil
-    });
+    // Push switches are skipped, they only send.
+    if (
+      this.midiHandler.isNil or: { rotoParam.isSwitch and: { rotoParam.config.hapticMode == \push } }
+    ) { ^this };
+
+    if (rotoParam.config.isNil) { ^this };
+
+    if (rotoParam.bus.getSynchronous.isNil) {
+      // need to convert to the 0.0 - 1.0 unmapped value
+      val = rotoParam.spec.unmap(rotoParam.spec.default);
+    } {
+      val = rotoParam.bus.getSynchronous;
+    };
+
+    mappedVal = val.linlin(0.0, 1.0, rotoParam.config.minValue, rotoParam.config.maxValue).round.asInteger;
+
+    RotoLogger.getInstance.logDebug(
+      "Sending CC to device channel(1-16)=% cc=% mappedVal=%".format(
+        rotoParam.channel,
+        rotoParam.cc,
+        mappedVal
+      )
+    );
+
+    this.midiHandler.sendValue(rotoParam.channel, rotoParam.cc, mappedVal);
   }
 
   *showColours {
@@ -333,7 +339,6 @@ RotoControl {
     command.message = message;
     command.onSuccess = {
       currentMode = mode;
-      this.sendPendingDefaults;
     };
     this.serialHandler.write(command);
   }
@@ -373,7 +378,6 @@ RotoControl {
     command.message = [90, 2, 3] ++ cl ++ [setupIndex];
     command.onSuccess = {
       currentSetupIndex = setupIndex;
-      this.sendPendingDefaults;
     };
     this.serialHandler.write(command);
   }
@@ -492,8 +496,6 @@ RotoControl {
 
   // Sends a RotoSetup's control configs, and its setup name if it has one, then starts it listening
   // for incoming MIDI. A RotoSetup previously sent to the same setup stops listening (its busses are kept).
-  // Values are reset to the spec defaults, and the controls move there once the configs are sent
-  // if it's the current setup, otherwise the first time it's switched to.
   sendSetup { |rotoSetup|
     var previous;
 
@@ -501,8 +503,6 @@ RotoControl {
       this.logger.logError("Argument rotoSetup must be a RotoSetup instance.");
     };
 
-    // Needed to know whether to move the controls once the configs are sent, see sendPendingDefaults.
-    // Queried here rather than in init: a command sent straight after the port opens can lock up ROTO's input
     if (currentMode.isNil) { this.getMode };
     if (currentSetupIndex.isNil) { this.getCurrentSetup };
 
@@ -514,10 +514,6 @@ RotoControl {
     setups[rotoSetup.index] = rotoSetup;
 
     rotoSetup.listen(this.midiHandler);
-    rotoSetup.reset;
-
-    pendingDefaults.add(rotoSetup.index);
-    this.serialHandler.sync({ this.sendPendingDefaults });
   }
 
   sendSetups { |rotoSetups, shouldClear = false|
@@ -534,7 +530,10 @@ RotoControl {
     };
 
     if (shouldClear) {
-      rotoSetups.do { |rotoSetup| this.clearMidiSetup(rotoSetup.index) };
+      rotoSetups.do { |rotoSetup|
+        this.logger.logDebug("Clearing rotoSetup %".format(rotoSetup.name));
+        this.clearMidiSetup(rotoSetup.index);
+      };
     };
 
     rotoSetups.do { |rotoSetup| this.sendSetup(rotoSetup) };

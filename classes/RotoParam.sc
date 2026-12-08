@@ -1,11 +1,11 @@
-// One spec on one knob or switch. Holds the last raw (0.0-1.0) value and a bus with the mapped value.
-// Pbind(\cutoff, param) and Synth(\x, [\cutoff, param]) both work directly.
 RotoParam {
-  var <key, <spec, <config; // config is a RotoKnob or RotoSwitch
-  var <raw; // last received 0.0-1.0 value, nil until the control is touched
-  var <bus; // mapped value, on Server.default. Replaced on every server boot, see allocBus
-  var <>action; // { |value, param| }, called with the mapped value on every change
-  var handler, handlerAction, bootAction;
+  var <key;
+  var <spec;
+  var <config; // config is a RotoKnob or RotoSwitch
+  var <bus; // normalised value, on Server.default bus.
+  var midiHandler;
+  var midiHandlerAction;
+  var bootAction;
 
   *new { |key, spec, config|
     ^super.new.init(key, spec, config);
@@ -25,7 +25,7 @@ RotoParam {
   // The old bus isn't freed, as its index now belongs to the new allocator.
   allocBus {
     bus = Bus.control(Server.default, 1);
-    bus.set(this.value);
+    bus.set(this.normaliseParamVal(spec.default));
   }
 
   isKnob { ^config.isKindOf(RotoKnob); }
@@ -38,48 +38,34 @@ RotoParam {
 
   // Mapped value; spec.default until the control is touched
   value {
-    ^if (raw.isNil) { spec.default } { spec.map(raw) };
+    ^if (bus.isNil) { spec.default } { spec.map(bus.getSynchronous) };
   }
 
-  listen { |argHandler|
-    this.unlisten;
-    handler = argHandler;
-    raw = handler.getValueForControl(this.channel, this.cc) !? { |val| this.snap(val) };
-    handlerAction = { |val|
-      raw = this.snap(val);
-      bus.set(this.value);
-      action.value(this.value, this);
+  normaliseParamVal { |val|
+    ^val.linlin(config.minValue, config.maxValue, 0.0, 1.0)
+  }
+
+  listen { |midiHandlerArg|
+    if (config.isNil) {
+      Error("RotoKnob or RotoSwitch must be set before listening.").throw;
     };
-    handler.addAction(this.channel, this.cc, handlerAction);
-    bus.set(this.value);
+
+    this.unlisten;
+    midiHandler = midiHandlerArg;
+
+    midiHandlerAction = { |val|
+      bus.set(this.normaliseParamVal(val));
+    };
+
+    midiHandler.addAction(this.channel - 1, this.cc, midiHandlerAction);
+
   }
 
   unlisten {
-    if (handler.notNil) {
-      handler.removeAction(this.channel, this.cc, handlerAction);
-      handler = nil;
+    if (midiHandler.notNil) {
+      midiHandler.removeAction(this.channel - 1, this.cc, midiHandlerAction);
+      midiHandler = nil;
     };
-  }
-
-  // Forget the last received value, so value is spec.default again until the control is touched.
-  // Doesn't move the control on the device, see sendToDevice
-  reset {
-    raw = nil;
-    handler !? { handler.storeValue(this.channel, this.cc, nil) };
-    bus.set(this.value);
-  }
-
-  // Moves the control on the device to raw, or spec.default if untouched. Needs to be listening.
-  // Push switches are skipped: they only send.
-  sendToDevice {
-    if (handler.isNil or: { this.isSwitch and: { config.hapticMode == \push } }) { ^this };
-    handler.sendValue(this.channel, this.cc, raw ?? { spec.unmap(spec.default) });
-  }
-
-  // 7-bit CC has no exact centre: the centre indent sends 64, which is 64/127 not 0.5
-  snap { |val|
-    if ((config.hapticMode == \centerIndent) and: { (val * 127).round == 64 }) { ^0.5 };
-    ^val;
   }
 
   kr { ^bus.kr }

@@ -1,6 +1,13 @@
+// MIDIdef channels are 0-15, Roto-Control channels are 1-16
+// Take care to translate to the right channel in this class!
+
 RotoMIDIHandler {
-  var rotoValues; // chan -> ccNum -> last 0.0-1.0 value, so a RotoSetup picks up controls moved before it existed
-  var rotoActions; // chan -> ccNum -> Function/FunctionList, called with the 0.0-1.0 value
+  classvar <>instance;
+
+  // channel -> ccNum -> Function/FunctionList, called with the raw MIDI cc value
+  var midi7BitActions;
+  var midi14BitActions;
+
   var rotoMIDIsource;
   var rotoMIDIOut;
 
@@ -8,19 +15,31 @@ RotoMIDIHandler {
     ^super.new.init();
   }
 
+  *getInstance {
+    if (instance.isNil) {
+      instance = this.new();
+    };
+    ^instance;
+  }
+
   init {
+    var rotoMIDIInIndex = nil;
+    midi7BitActions = IdentityDictionary.new;
+
     // Don't re-init if other code has already done so
     if (MIDIClient.initialized.not) { MIDIClient.init };
-    MIDIIn.connectAll;
 
-    rotoValues = IdentityDictionary.new;
-    rotoActions = IdentityDictionary.new;
     rotoMIDIsource = MIDIClient.sources.detect({ |item, i| item.name == "Roto-Control" });
-    if (rotoMIDIsource.isNil) {
+    rotoMIDIInIndex = MIDIClient.sources.detectIndex({|item, i| item.name == "Roto-Control" });
+
+    if (rotoMIDIInIndex.isNil or: {rotoMIDIsource.isNil}) {
       Error("Roto-Control MIDI source not found. Is the controller connected?").throw
     };
 
+    MIDIIn.connect(rotoMIDIInIndex);
+
     rotoMIDIOut = MIDIOut.newByName("Roto-Control", "Roto-Control", dieIfNotFound: true);
+
     // MIDIOut defaults to 0.2s latency, for scheduling against the server. Move the knobs now.
     rotoMIDIOut.latency = 0;
   }
@@ -28,13 +47,11 @@ RotoMIDIHandler {
   listen {
     // currently only handles coarse (0-127) values
     MIDIdef.cc(\roto, {
-      arg val, ccNum, chan;
-      var mappedVal = val.linlin(0, 127, 0.0, 1.0);
-      // MIDIdef channels are 0-15, RotoKnob/RotoSwitch channels are 1-16
-      var rotoChan = chan + 1;
+      arg val, ccNum, channel; // channel is 0-15 here
 
-      this.storeValue(rotoChan, ccNum, mappedVal);
-      rotoActions[rotoChan] !? { |ccs| ccs[ccNum].value(mappedVal) };
+      // Call the action/callback function for this chan and cc, pass the raw incoming MIDI value
+      midi7BitActions[channel] !? { |ccs| ccs[ccNum].(val) };
+
     }, ccNum: nil, chan: nil, srcID: rotoMIDIsource.uid).permanent_(true);
   }
 
@@ -42,39 +59,25 @@ RotoMIDIHandler {
     MIDIdef(\roto).free;
   }
 
-  // chan is 1-16, matching RotoKnob/RotoSwitch.
-  // Last received value (0.0-1.0) from a language-side cache, or nil if not yet received.
-  // Unlike Bus.getSynchronous this works with any server.
-  getValueForControl {
-    arg chan, ccNum;
-    if (rotoValues[chan].isNil) { ^nil };
-    ^rotoValues[chan][ccNum];
-  }
-
-  storeValue {
-    arg chan, ccNum, value;
-    if (rotoValues[chan].isNil) { rotoValues[chan] = IdentityDictionary.new };
-    rotoValues[chan][ccNum] = value;
-  }
-
-  // Sends a 0.0-1.0 value to chan (1-16) / ccNum, moving the control on the device
   sendValue {
-    arg chan, ccNum, value;
-    var ccValue = (value.clip(0, 1) * 127).round.asInteger;
-    RotoLogger.getInstance.logDebug("MIDI out: chan=% cc=% value=%".format(chan, ccNum, ccValue));
-    rotoMIDIOut.control(chan - 1, ccNum, ccValue);
+    arg channel, ccNum, value;
+    RotoLogger.getInstance.logDebug(
+      "MIDI out: channel(0-15)=% cc=% value=%".format(channel, ccNum, value)
+    );
+    rotoMIDIOut.control(channel, ccNum, value);
   }
 
-  // Register a function to be called with the 0.0-1.0 value whenever chan/ccNum is received
+  // Register a function to be called with the raw midi cc value whenever chan/ccNum is received
   addAction {
-    arg chan, ccNum, func;
-    if (rotoActions[chan].isNil) { rotoActions[chan] = IdentityDictionary.new };
-    rotoActions[chan][ccNum] = rotoActions[chan][ccNum].addFunc(func);
+    arg channel, ccNum, func;
+
+    if (midi7BitActions[channel].isNil) { midi7BitActions[channel] = IdentityDictionary.new };
+    midi7BitActions[channel][ccNum] = midi7BitActions[channel][ccNum].addFunc(func);
   }
 
   removeAction {
-    arg chan, ccNum, func;
-    if (rotoActions[chan].isNil) { ^this };
-    rotoActions[chan][ccNum] = rotoActions[chan][ccNum].removeFunc(func);
+    arg channel, ccNum, func;
+    if (midi7BitActions[channel].isNil) { ^this };
+    midi7BitActions[channel][ccNum] = midi7BitActions[channel][ccNum].removeFunc(func);
   }
 }

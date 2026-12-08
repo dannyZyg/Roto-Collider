@@ -76,36 +76,31 @@ SerialHandler {
           // Get the message from the front of the queue
           activeCommand = writeQueue.removeAt(0);
 
-          // A sync marker (see sync) has nothing to send: it completes as soon as it's reached
-          if (activeCommand.message.isNil) {
-            this.handleResponseState(\success, nil);
-          } {
-            // Convert message List to Int8Array for SerialPort
-            messageToSend = Int8Array.newFrom(activeCommand.message);
+          // Convert message List to Int8Array for SerialPort
+          messageToSend = Int8Array.newFrom(activeCommand.message);
 
+          this.logger.logDebug(
+            "Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">"
+          );
+
+          // Send the message
+          if (serialPort.notNil and: { serialPort.isOpen } and: { writeFile.notNil }) {
             this.logger.logDebug(
-              "Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">"
+              "Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")
             );
+            // IMPORTANT
+            // Don't use SerialPort.put/putAll: they issue one write() per byte, so the frame
+            // reaches ROTO split across many tiny USB packets and its parser misreads it
+            // (wrong fields, wrong mode, 0xFB errors, input lockups; ~90% of frames corrupted
+            // in testing). Writing the whole frame through the File handle sends it in one write().
+            writeFile.write(messageToSend);
+            writeFile.flush;
 
-            // Send the message
-            if (serialPort.notNil and: { serialPort.isOpen } and: { writeFile.notNil }) {
-              this.logger.logDebug(
-                "Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")
-              );
-              // IMPORTANT
-              // Don't use SerialPort.put/putAll: they issue one write() per byte, so the frame
-              // reaches ROTO split across many tiny USB packets and its parser misreads it
-              // (wrong fields, wrong mode, 0xFB errors, input lockups; ~90% of frames corrupted
-              // in testing). Writing the whole frame through the File handle sends it in one write().
-              writeFile.write(messageToSend);
-              writeFile.flush;
-
-              // Set the timeout for the expected response
-              timeoutTime = SystemClock.beats + timeoutDuration;
-            } {
-              this.logger.logError("Port not open, skipping command: " ++ activeCommand.name);
-              activeCommand = nil; // Clear command to process the next one
-            };
+            // Set the timeout for the expected response
+            timeoutTime = SystemClock.beats + timeoutDuration;
+          } {
+            this.logger.logError("Port not open, skipping command: " ++ activeCommand.name);
+            activeCommand = nil; // Clear command to process the next one
           };
         };
 
@@ -322,15 +317,6 @@ SerialHandler {
     } {
       this.logger.logError("Serial port not open, message not added to queue: " ++ rotoCommand.name);
     };
-  }
-
-  // Calls func once every command queued before it has completed or been aborted.
-  // Nothing is sent to the device.
-  // We can use this to update MIDI values on controls, once we know a configuration has landed on the device.
-  sync { |func|
-    var marker = RotoCommand.new(name: "SYNC");
-    marker.onSuccess = { func.value };
-    writeQueue.add(marker);
   }
 
   // Queues commands as a unit: if one fails or times out, the remaining ones are dropped
