@@ -1,8 +1,10 @@
 RotoSwitch {
-  const max14Bit = 16383;
-  const max7Bit = 127;
-  const defaultLedOnColour = 5;
-  const defaultLedOffColour = 77;
+  classvar <>defaultControlMode = \cc7;
+
+  const kMax14Bit = 16383;
+  const kMax7Bit = 127;
+  const kDefaultLedOnColour = 5;
+  const kDefaultLedOffColour = 77;
 
   var <>setup;
   var <>control;
@@ -137,16 +139,16 @@ RotoSwitch {
     var allArgs = ();
     allArgs[\setup]        = args.at(\setup)        ?? 0;
     allArgs[\control]      = args.at(\control)      ?? 0;
-    allArgs[\controlMode]  = args.at(\controlMode)  ?? \cc7;
+    allArgs[\controlMode]  = args.at(\controlMode)  ?? defaultControlMode;
     allArgs[\channel]      = args.at(\channel)      ?? 1;
     allArgs[\param]        = args.at(\param)        ?? 0;
     allArgs[\nrpnAddress]  = args.at(\nrpnAddress)  ?? 0;
     allArgs[\minValue]     = args.at(\minValue)     ?? 0;
-    allArgs[\maxValue]     = args.at(\maxValue)     ?? { if(ControlMode.is14Bit(args.at(\controlMode))) { max14Bit } { max7Bit } };
+    allArgs[\maxValue]     = args.at(\maxValue)     ?? { if(ControlMode.is14Bit(args.at(\controlMode))) { kMax14Bit } { kMax7Bit } };
     allArgs[\name]         = args.at(\name)         ?? "";
     allArgs[\colour]       = args.at(\colour)       ?? 0;
-    allArgs[\ledOnColour]  = args.at(\ledOnColour)  ?? defaultLedOnColour;
-    allArgs[\ledOffColour] = args.at(\ledOffColour) ?? defaultLedOffColour;
+    allArgs[\ledOnColour]  = args.at(\ledOnColour)  ?? kDefaultLedOnColour;
+    allArgs[\ledOffColour] = args.at(\ledOffColour) ?? kDefaultLedOffColour;
     allArgs[\hapticMode]   = args.at(\hapticMode)   ?? \push;
     allArgs[\steps]        = args.at(\steps)        ?? [];
 
@@ -154,21 +156,6 @@ RotoSwitch {
   }
 
   prValidateOptions { |eventArgs|
-    var validArgs = [
-      \setup, \control, \controlMode, \channel, \param, \nrpnAddress, \minValue,
-      \maxValue, \name, \colour, \ledOnColour, \ledOffColour, \hapticMode, \steps
-    ];
-
-    if (eventArgs.class != Event) { Error("prValidateOptions input must be an Event() ")};
-
-    eventArgs.keys.do({ |key|
-      if (validArgs.includes(key).not) {
-        RotoLogger.getInstance.logWarn(
-          "An invalid event key % was provided for RotoSwitch".format(key)
-        )
-      }
-    });
-
     ControlMode.validate(eventArgs.at(\controlMode), "RotoSwitch.new: controlMode");
     RotoSwitchHapticMode.validate(eventArgs.at(\hapticMode), "RotoSwitch.new: hapticMode");
 
@@ -202,29 +189,29 @@ RotoSwitch {
     };
 
     if (ControlMode.is14Bit(eventArgs.at(\controlMode)).not) {
-      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > max7Bit)) {
+      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > kMax7Bit)) {
         this.logger.logError(
-          "RotoSwitch.new: minValue must be between 0 and " ++ max7Bit ++ " (inclusive)."
+          "RotoSwitch.new: minValue must be between 0 and " ++ kMax7Bit ++ " (inclusive)."
         );
       };
 
-      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > max7Bit)) {
+      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > kMax7Bit)) {
         this.logger.logError(
-          "RotoSwitch.new: maxValue must be between 0 and " ++ max7Bit ++ " (inclusive)."
+          "RotoSwitch.new: maxValue must be between 0 and " ++ kMax7Bit ++ " (inclusive)."
         );
       };
     };
 
     if (ControlMode.is14Bit(eventArgs.at(\controlMode))) {
-      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > max14Bit)) {
+      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > kMax14Bit)) {
         this.logger.logError(
-          "RotoSwitch.new: minValue must be between 0 and " ++ max14Bit ++ " (inclusive)."
+          "RotoSwitch.new: minValue must be between 0 and " ++ kMax14Bit ++ " (inclusive)."
         );
       };
 
-      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > max14Bit)) {
+      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > kMax14Bit)) {
         this.logger.logError(
-          "RotoSwitch.new: maxValue must be between 0 and " ++ max14Bit ++ " (inclusive)."
+          "RotoSwitch.new: maxValue must be between 0 and " ++ kMax14Bit ++ " (inclusive)."
         );
       };
     };
