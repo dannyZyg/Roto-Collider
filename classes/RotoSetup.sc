@@ -1,10 +1,16 @@
 RotoSetup {
-  const maxControls = 32;
-  const maxNumSteps = 16;
-  const defaultKeys = #[\colour, \ledOnColour, \ledOffColour];
+  const kMaxControls = 32;
+  const kMaxNumSteps = 16;
+  const kDefaultKeys = #[\colour, \ledOnColour, \ledOffColour];
 
-  var <index, <name, <channel, <ccOffset, <switchCcOffset, <defaults;
-  var <knobParams, <switchParams;
+  var <index;
+  var <name;
+  var <channel;
+  var <ccOffset;
+  var <switchCcOffset;
+  var <defaults;
+  var <knobParams;
+  var <switchParams;
   var lookup;
   var <handler;
 
@@ -16,7 +22,7 @@ RotoSetup {
       knobs,
       switches,
       ccOffset,
-      switchCcOffset ?? { ccOffset + maxControls }, // Switch CCs default to the 32 after the knob CCs as to not collide
+      switchCcOffset ?? { ccOffset + kMaxControls }, // Switch CCs default to the 32 after the knob CCs as to not collide
       defaults
     );
   }
@@ -30,8 +36,8 @@ RotoSetup {
     defaults = argDefaults ?? ();
 
     defaults.keysDo { |key|
-      if (defaultKeys.includes(key).not) {
-        Error("RotoSetup: defaults only supports %, got %".format(defaultKeys, key)).throw;
+      if (kDefaultKeys.includes(key).not) {
+        Error("RotoSetup: defaults only supports %, got %".format(kDefaultKeys, key)).throw;
       };
     };
 
@@ -65,8 +71,8 @@ RotoSetup {
   }
 
   validateControls { |controls, offset, label|
-    if (controls.size > maxControls) {
-      Error("RotoSetup: at most % % per setup".format(maxControls, label)).throw;
+    if (controls.size > kMaxControls) {
+      Error("RotoSetup: at most % % per setup".format(kMaxControls, label)).throw;
     };
     if (offset + controls.size > 128) {
       Error("RotoSetup: CCs for % would exceed 127, check the offset".format(label)).throw;
@@ -131,14 +137,14 @@ RotoSetup {
     };
 
     switch = RotoSwitch(
-      setup: index,
-      control: controlIndex,
-      controlMode: \cc7,
-      channel: channel,
-      param: switchCcOffset + controlIndex,
+      setup: opts[\setup] ?? index,
+      control: opts[\control] ?? controlIndex,
+      controlMode: opts[\controlMode],
+      channel: opts[\channel] ?? channel,
+      param: opts[\param] ?? { switchCcOffset + controlIndex },
       name: (opts[\name] ?? key).asString,
-      colour: opts[\colour] ?? 0,
-      ledOnColour: opts[\ledOnColour],   // nil -> RotoSwitch default
+      colour: opts[\colour],
+      ledOnColour: opts[\ledOnColour],
       ledOffColour: opts[\ledOffColour],
       hapticMode: hapticMode,
       steps: steps
@@ -160,8 +166,8 @@ RotoSetup {
       ).throw;
     };
 
-    if ((numSteps.isNil.not) and: {numSteps > maxNumSteps}) {
-      Error("At % num steps, this exceeds the max steps of %".format(numSteps, maxNumSteps)).throw;
+    if ((numSteps.isNil.not) and: {numSteps > kMaxNumSteps}) {
+      Error("At % num steps, this exceeds the max steps of %".format(numSteps, kMaxNumSteps)).throw;
     };
   }
 

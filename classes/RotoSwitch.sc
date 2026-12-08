@@ -4,9 +4,19 @@ RotoSwitch {
   const defaultLedOnColour = 5;
   const defaultLedOffColour = 77;
 
-  var <>setup, <>control, <>controlMode, <>channel;
-  var <>param, <>nrpnAddress, <>minValue, <>maxValue;
-  var <>name, <>colour, <>ledOnColour, <>ledOffColour, <>hapticMode;
+  var <>setup;
+  var <>control;
+  var <>controlMode;
+  var <>channel;
+  var <>param;
+  var <>nrpnAddress;
+  var <>minValue;
+  var <>maxValue;
+  var <>name;
+  var <>colour;
+  var <>ledOnColour;
+  var <>ledOffColour;
+  var <>hapticMode;
   var <>steps;
   var <>logger;
 
@@ -97,96 +107,141 @@ RotoSwitch {
 
   // init method remains the same, expecting an Event
   init { |args|
+    var allArgs = ();
     this.logger = RotoLogger.getInstance();
 
-    // Ensure args is an Event (this line is still useful as a safeguard
-    // if init is ever called directly with something other than an Event)
-    args = args.asEvent;
+    // Ensure args is an Event and fill out missing keys with default values
+    allArgs = this.prProvideDefaultArgs(args.asEvent);
 
-    setup            = args.at(\setup)            ?? 0;
-    control          = args.at(\control)          ?? 0;
-    controlMode      = args.at(\controlMode)      ?? \cc7;
-    channel          = args.at(\channel)          ?? 1;
-    param            = args.at(\param)            ?? 0;
-    nrpnAddress      = args.at(\nrpnAddress)      ?? 0;
-    minValue         = args.at(\minValue)         ?? 0;
-    maxValue         = args.at(\maxValue)         ?? { if(ControlMode.is14Bit(controlMode)) { max14Bit } { max7Bit } };
-    name             = args.at(\name)             ?? "";
-    colour           = args.at(\colour)           ?? 0;
-    ledOnColour      = args.at(\ledOnColour)      ?? defaultLedOnColour;
-    ledOffColour     = args.at(\ledOffColour)     ?? defaultLedOffColour;
-    hapticMode       = args.at(\hapticMode)       ?? \push;
-    steps            = args.at(\steps)            ?? [];
+    this.prValidateOptions(allArgs);
 
-    // Validation
-    ControlMode.validate(controlMode, "RotoSwitch.new: controlMode");
-    RotoSwitchHapticMode.validate(hapticMode, "RotoSwitch.new: hapticMode");
+    setup            = allArgs.at(\setup);
+    control          = allArgs.at(\control);
+    controlMode      = allArgs.at(\controlMode);
+    channel          = allArgs.at(\channel);
+    param            = allArgs.at(\param);
+    nrpnAddress      = allArgs.at(\nrpnAddress);
+    minValue         = allArgs.at(\minValue);
+    maxValue         = allArgs.at(\maxValue);
+    name             = allArgs.at(\name);
+    colour           = allArgs.at(\colour);
+    ledOnColour      = allArgs.at(\ledOnColour);
+    ledOffColour     = allArgs.at(\ledOffColour);
+    hapticMode       = allArgs.at(\hapticMode);
+    steps            = allArgs.at(\steps);
 
-    if ((setup < 0) or: (setup > 63)) {
+    ^this;
+  }
+
+  prProvideDefaultArgs { |args|
+    var allArgs = ();
+    allArgs[\setup]        = args.at(\setup)        ?? 0;
+    allArgs[\control]      = args.at(\control)      ?? 0;
+    allArgs[\controlMode]  = args.at(\controlMode)  ?? \cc7;
+    allArgs[\channel]      = args.at(\channel)      ?? 1;
+    allArgs[\param]        = args.at(\param)        ?? 0;
+    allArgs[\nrpnAddress]  = args.at(\nrpnAddress)  ?? 0;
+    allArgs[\minValue]     = args.at(\minValue)     ?? 0;
+    allArgs[\maxValue]     = args.at(\maxValue)     ?? { if(ControlMode.is14Bit(args.at(\controlMode))) { max14Bit } { max7Bit } };
+    allArgs[\name]         = args.at(\name)         ?? "";
+    allArgs[\colour]       = args.at(\colour)       ?? 0;
+    allArgs[\ledOnColour]  = args.at(\ledOnColour)  ?? defaultLedOnColour;
+    allArgs[\ledOffColour] = args.at(\ledOffColour) ?? defaultLedOffColour;
+    allArgs[\hapticMode]   = args.at(\hapticMode)   ?? \push;
+    allArgs[\steps]        = args.at(\steps)        ?? [];
+
+    ^allArgs;
+  }
+
+  prValidateOptions { |eventArgs|
+    var validArgs = [
+      \setup, \control, \controlMode, \channel, \param, \nrpnAddress, \minValue,
+      \maxValue, \name, \colour, \ledOnColour, \ledOffColour, \hapticMode, \steps
+    ];
+
+    if (eventArgs.class != Event) { Error("prValidateOptions input must be an Event() ")};
+
+    eventArgs.keys.do({ |key|
+      if (validArgs.includes(key).not) {
+        RotoLogger.getInstance.logWarn(
+          "An invalid event key % was provided for RotoSwitch".format(key)
+        )
+      }
+    });
+
+    ControlMode.validate(eventArgs.at(\controlMode), "RotoSwitch.new: controlMode");
+    RotoSwitchHapticMode.validate(eventArgs.at(\hapticMode), "RotoSwitch.new: hapticMode");
+
+    if ((eventArgs.at(\setup) < 0) or: (eventArgs.at(\setup) > 63)) {
       this.logger.logError("RotoSwitch.new: setup must be between 0 and 63 (inclusive).");
     };
 
-    if ((control < 0) or: (control > 31)) {
+    if ((eventArgs.at(\control) < 0) or: (eventArgs.at(\control) > 31)) {
       this.logger.logError("RotoSwitch.new: control must be between 0 and 31 (inclusive).");
     };
 
-    if ((channel) < 1 or: (channel > 16)) {
+    if ((eventArgs.at(\channel)) < 1 or: (eventArgs.at(\channel) > 16)) {
       this.logger.logError("RotoSwitch.new: channel must be between 1 and 16 (inclusive).");
     };
 
-    if ((ControlMode.isCC(controlMode)) and: (nrpnAddress != 0)) {
+    if ((ControlMode.isCC(eventArgs.at(\controlMode))) and: (eventArgs.at(\nrpnAddress) != 0)) {
       this.logger.logError(
         "RotoSwitch.new: If controlMode is \\cc7 or \\cc14, nrpnAddress must be 0."
       );
     };
 
-    if (((controlMode == \programChange) or: (controlMode == \note)) and: (nrpnAddress != 0)) {
+    if (
+      (
+        (eventArgs.at(\controlMode) == \programChange) or: (eventArgs.at(\controlMode) == \note)
+      )
+      and: (eventArgs.at(\nrpnAddress) != 0)
+    ) {
       this.logger.logError(
         "RotoSwitch.new: nrpnAddress is not applicable for programChange or note modes."
       );
     };
 
-    if (ControlMode.is14Bit(controlMode).not) {
-      if ((minValue < 0) or: (minValue > max7Bit)) {
+    if (ControlMode.is14Bit(eventArgs.at(\controlMode)).not) {
+      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > max7Bit)) {
         this.logger.logError(
           "RotoSwitch.new: minValue must be between 0 and " ++ max7Bit ++ " (inclusive)."
         );
       };
 
-      if ((maxValue < 0) or: (maxValue > max7Bit)) {
+      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > max7Bit)) {
         this.logger.logError(
           "RotoSwitch.new: maxValue must be between 0 and " ++ max7Bit ++ " (inclusive)."
         );
       };
     };
 
-    if (ControlMode.is14Bit(controlMode)) {
-      if ((minValue < 0) or: (minValue > max14Bit)) {
+    if (ControlMode.is14Bit(eventArgs.at(\controlMode))) {
+      if ((eventArgs.at(\minValue) < 0) or: (eventArgs.at(\minValue) > max14Bit)) {
         this.logger.logError(
           "RotoSwitch.new: minValue must be between 0 and " ++ max14Bit ++ " (inclusive)."
         );
       };
 
-      if ((maxValue < 0) or: (maxValue > max14Bit)) {
+      if ((eventArgs.at(\maxValue) < 0) or: (eventArgs.at(\maxValue) > max14Bit)) {
         this.logger.logError(
           "RotoSwitch.new: maxValue must be between 0 and " ++ max14Bit ++ " (inclusive)."
         );
       };
     };
 
-        if ((steps != []) and: (hapticMode != \toggle)) {
-            this.logger.logError("RotoSwitch.new: Steps can only be provided for hapticMode \\toggle");
-        };
+    if ((eventArgs.at(\steps) != []) and: (eventArgs.at(\hapticMode) != \toggle)) {
+      this.logger.logError("RotoSwitch.new: Steps can only be provided for hapticMode \\toggle");
+    };
 
-    if (hapticMode == \toggle) {
+    if (eventArgs.at(\hapticMode) == \toggle) {
       // HS: 00 for a plain two-position toggle with no steps, otherwise 02-10
-      if ((steps.size == 1) or: (steps.size > 16)) {
+      if ((eventArgs.at(\steps).size == 1) or: (eventArgs.at(\steps).size > 16)) {
         this.logger.logError(
           "RotoSwitch.new: hapticMode \\toggle takes either no steps or 2 to 16"
         );
       };
 
-      steps.do { |name, i|
+      eventArgs.at(\steps).do { |name, i|
         if (name.isKindOf(String).not) {
           this.logger.logError(
             "RotoSwitch.new: All steps must be strings (element at control " ++ i.asString ++ " is not a string)."
@@ -195,22 +250,20 @@ RotoSwitch {
       };
     };
 
-    if ((colour < 0) or: (colour > 82)) {
+    if ((eventArgs.at(\colour) < 0) or: (eventArgs.at(\colour) > 82)) {
       this.logger.logError("colour must be between 0 and 82");
     };
 
-    if ((ledOnColour < 0) or: (ledOnColour > 82)) {
+    if ((eventArgs.at(\ledOnColour) < 0) or: (eventArgs.at(\ledOnColour) > 82)) {
       this.logger.logError("ledOnColour must be between 0 and 82");
     };
 
-    if ((ledOffColour < 0) or: (ledOffColour > 82)) {
+    if ((eventArgs.at(\ledOffColour) < 0) or: (eventArgs.at(\ledOffColour) > 82)) {
       this.logger.logError("ledOffColour must be between 0 and 82");
     };
-
-    ^this;
   }
 
-  getMSBLSB {
+  prGetMSB_LSB {
     arg value;
     var msb, lsb;
     // Ensure the input is an integer and within a reasonable range if desired
@@ -279,7 +332,7 @@ RotoSwitch {
     var cl, si, ci, cm, cc, cp, na, mn, mx, cn, cs, ln, lf, hm, hs, sn;
 
     hs = this.steps.size;
-    cl = this.getMSBLSB(29 + (hs * 13));
+    cl = this.prGetMSB_LSB(29 + (hs * 13));
 
     si = this.setup;
     ci = this.control;
@@ -289,7 +342,7 @@ RotoSwitch {
     cp = if (ControlMode.isNRPN(controlMode)) { 255 } { this.param };
 
     na = if (ControlMode.isNRPN(controlMode)) {
-      this.getMSBLSB(this.nrpnAddress)
+      this.prGetMSB_LSB(this.nrpnAddress)
     } {
       if (controlMode == \programChange) {
         [255, 255] // FFFF if no bank select
@@ -297,8 +350,8 @@ RotoSwitch {
         [0, 0]
       }
     };
-    mn = if (ControlMode.is7Bit(controlMode)) {[0, this.minValue]} {this.getMSBLSB(this.minValue)};
-    mx = if (ControlMode.is7Bit(controlMode)) {[0, this.maxValue]} {this.getMSBLSB(this.maxValue)};
+    mn = if (ControlMode.is7Bit(controlMode)) {[0, this.minValue]} {this.prGetMSB_LSB(this.minValue)};
+    mx = if (ControlMode.is7Bit(controlMode)) {[0, this.maxValue]} {this.prGetMSB_LSB(this.maxValue)};
     cn = this.name.toNullTerminatedASCIIArray();
 
     cs = this.colour;
@@ -306,7 +359,7 @@ RotoSwitch {
     lf = this.ledOffColour;
     hm = RotoSwitchHapticMode.toCode(this.hapticMode);
 
-        sn = if (this.hapticMode == \toggle) { this.stepsToBytes() } { [] };
+    sn = if (this.hapticMode == \toggle) { this.stepsToBytes() } { [] };
 
     // Combine all the elements, both lists and individual values can be joined
     message = start ++ cl ++ [si, ci, cm, cc, cp] ++ na ++ mn ++ mx ++ cn ++ [cs, ln, lf, hm, hs] ++ sn;
