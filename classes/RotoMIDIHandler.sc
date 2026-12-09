@@ -1,12 +1,97 @@
 // MIDIdef channels are 0-15, Roto-Control channels are 1-16
 // Take care to translate to the right channel in this class!
 
+RotoMIDIAction {
+  var <action = nil;
+  var <channel;
+  var <cc;
+  var func;
+
+  *new { |midiChannel, ccNum, actionFunc|
+    ^super.new.init(midiChannel, ccNum, actionFunc)
+  }
+
+  init { |midiChannel, ccNum, actionFunc|
+    channel = midiChannel;
+    cc = ccNum;
+    func = actionFunc;
+  }
+
+  // Override for each case
+  shouldProcess { |ccNum, midiChannel|
+    ^false;
+  }
+
+  // Override for each case
+  // channel is 0-15 here
+  process { |ccVal, ccNum, channel|  }
+}
+
+RotoMIDI7BitCcAction : RotoMIDIAction {
+  var <action = \cc7;
+
+  shouldProcess { |ccNum, midiChannel|
+    ^(this.channel == midiChannel and: { this.cc == ccNum });
+  }
+
+  process { |ccVal, ccNum, channel|
+    RotoLogger.getInstance.logDebug(
+      "RotoMIDI7BitCcAction.process channel=% ccNum=% ccVal=% ".format(this.channel, this.cc, ccVal)
+    );
+    func.value(ccVal, ccNum, channel);
+  }
+}
+
+RotoMIDI14BitCcAction : RotoMIDIAction {
+  var <action = \cc14;
+  var msb;
+  var lsb;
+
+  setMSB { arg byte;
+    msb = byte;
+    this.check;
+  }
+
+  setLSB { arg byte;
+    lsb = byte;
+    this.check;
+  }
+
+  shouldProcess { |ccNum, midiChannel|
+    ^(this.channel == midiChannel and: { this.cc == ccNum  or: { (this.cc + 32) == ccNum } });
+  }
+
+  process { |ccVal, ccNum, channel| // channel is 0-15 here
+    case
+      { ccNum == cc } { this.setMSB(ccVal) }
+      { ccNum == (cc + 32) } { this.setLSB(ccVal) }
+  }
+
+  check {
+    var cc14BitVal;
+
+    if(lsb.notNil and: { msb.notNil }) {
+      cc14BitVal = (msb << 7 + lsb);
+      func.value(cc14BitVal, cc, channel);
+
+      RotoLogger.getInstance.logDebug(
+        "RotoMIDI14BitCcAction.check channel=% ccNum=% ccVal=% ".format(
+          this.channel,
+          this.cc,
+          cc14BitVal
+        )
+      );
+      msb = nil;
+      lsb = nil;
+    };
+  }
+}
+
 RotoMIDIHandler {
   classvar <>instance;
 
-  // channel -> ccNum -> Function/FunctionList, called with the raw MIDI cc value
-  var midi7BitActions;
-  var midi14BitActions;
+  // channel -> ccNum -> RotoMIDIAction, called with the raw MIDI cc value
+  var midiActions;
 
   var rotoMIDIsource;
   var rotoMIDIOut;
@@ -24,7 +109,7 @@ RotoMIDIHandler {
 
   init {
     var rotoMIDIInIndex = nil;
-    midi7BitActions = IdentityDictionary.new;
+    midiActions = IdentityDictionary.new;
 
     // Don't re-init if other code has already done so
     if (MIDIClient.initialized.not) { MIDIClient.init };
@@ -39,24 +124,24 @@ RotoMIDIHandler {
     MIDIIn.connect(rotoMIDIInIndex);
 
     rotoMIDIOut = MIDIOut.newByName("Roto-Control", "Roto-Control", dieIfNotFound: true);
-
-    // MIDIOut defaults to 0.2s latency, for scheduling against the server. Move the knobs now.
     rotoMIDIOut.latency = 0;
   }
 
   listen {
-    // currently only handles coarse (0-127) values
-    MIDIdef.cc(\roto, {
+    MIDIdef.cc(\rotoControl, {
       arg val, ccNum, channel; // channel is 0-15 here
 
       // Call the action/callback function for this chan and cc, pass the raw incoming MIDI value
-      midi7BitActions[channel] !? { |ccs| ccs[ccNum].(val) };
+      midiActions[channel] !? midiActions[channel].do { |action|
+        if (action.shouldProcess(ccNum, channel)) { action.process(val, ccNum, channel) };
+      };
 
     }, ccNum: nil, chan: nil, srcID: rotoMIDIsource.uid).permanent_(true);
+
   }
 
   stop {
-    MIDIdef(\roto).free;
+    MIDIdef(\rotoControl).free;
   }
 
   sendValue {
@@ -67,17 +152,32 @@ RotoMIDIHandler {
     rotoMIDIOut.control(channel, ccNum, value);
   }
 
-  // Register a function to be called with the raw midi cc value whenever chan/ccNum is received
   addAction {
-    arg channel, ccNum, func;
+    arg channel, ccNum, func, actionType;
 
-    if (midi7BitActions[channel].isNil) { midi7BitActions[channel] = IdentityDictionary.new };
-    midi7BitActions[channel][ccNum] = midi7BitActions[channel][ccNum].addFunc(func);
+    if (midiActions[channel].isNil) { midiActions[channel] = Array.new };
+
+    // Register a function to be called with the raw midi cc value whenever chan/ccNum is received
+    // Different receivers for different MIDI cc types
+    case
+      { actionType == \cc7 }  {
+        midiActions[channel] = midiActions[channel].add(RotoMIDI7BitCcAction(channel, ccNum, func));
+      }
+      { actionType == \cc14 } {
+        midiActions[channel] = midiActions[channel].add(RotoMIDI14BitCcAction(channel, ccNum, func));
+      }
   }
 
   removeAction {
-    arg channel, ccNum, func;
-    if (midi7BitActions[channel].isNil) { ^this };
-    midi7BitActions[channel][ccNum] = midi7BitActions[channel][ccNum].removeFunc(func);
+    arg channel, ccNum, actionType;
+    var indexToRemove;
+
+    if (midiActions[channel].isNil) { ^this };
+
+    indexToRemove = midiActions[channel].detectIndex { |item, i|
+      (ccNum == item.cc and: { actionType == item.action });
+    };
+
+    midiActions.removeAt(indexToRemove);
   }
 }

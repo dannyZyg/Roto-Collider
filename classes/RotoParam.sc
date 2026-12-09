@@ -57,13 +57,12 @@ RotoParam {
       bus.set(this.normaliseParamVal(val));
     };
 
-    midiHandler.addAction(this.channel - 1, this.cc, midiHandlerAction);
-
+    midiHandler.addAction(this.channel - 1, this.cc, midiHandlerAction, config.controlMode);
   }
 
   unlisten {
     if (midiHandler.notNil) {
-      midiHandler.removeAction(this.channel - 1, this.cc, midiHandlerAction);
+      midiHandler.removeAction(this.channel - 1, this.cc, config.controlMode);
       midiHandler = nil;
     };
   }

@@ -4,21 +4,21 @@ RotoKnob {
   const kMax14Bit = 16383;
   const kMax7Bit = 127;
 
-  var <>setup;
-  var <>control;
-  var <>controlMode;
-  var <>channel;
-  var <>param;
-  var <>nrpnAddress;
-  var <>minValue;
-  var <>maxValue;
-  var <>name;
-  var <>colour;
-  var <>hapticMode;
-  var <>indentPosition1;
-  var <>indentPosition2;
-  var <>steps;
-  var <>logger;
+  var <setup;
+  var <control;
+  var <controlMode;
+  var <channel;
+  var <param;
+  var <nrpnAddress;
+  var <minValue;
+  var <maxValue;
+  var <name;
+  var <colour;
+  var <hapticMode;
+  var <indentPosition1;
+  var <indentPosition2;
+  var <steps;
+  var <logger;
 
   // *new method with explicit arguments and default values
   *new {

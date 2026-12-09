@@ -1,6 +1,9 @@
 RotoSetup {
   const kMaxControls = 32;
+  const kBankSize = 8;
+  const kNumPages = 4;
   const kMaxNumSteps = 16;
+  const kLSBOffset = 32;
   const kDefaultKeys = #[\colour, \ledOnColour, \ledOffColour];
 
   var <index;
@@ -22,9 +25,15 @@ RotoSetup {
       knobs,
       switches,
       ccOffset,
-      switchCcOffset ?? { ccOffset + kMaxControls }, // Switch CCs default to the 32 after the knob CCs as to not collide
+      switchCcOffset ?? { ccOffset + this.calculateSwitchOffset.() },
       defaults
     );
+  }
+
+  // Switch CCs start at (8 * 4 + 32) to allow room for 32 14bit knobs before the switch CCs begin
+  // Otherwise they will overlap and conflict
+  *calculateSwitchOffset {
+    ^(kBankSize * kNumPages) + kLSBOffset;
   }
 
   init { |argIndex, argName, argChannel, argKnobs, argSwitches, argCcOffset, argSwitchCcOffset, argDefaults|
