@@ -20,7 +20,7 @@ GenericResponseDecoder {
     // 1. Check Header Byte
     if (receivedBytes.size == 1) {
       if (byte != 165) {
-        ("PROTOCOL ERROR: Expected 165, got: " ++ byte).postln;
+        RotoLogger.getInstance.logErrorNonFatal("PROTOCOL ERROR: Expected 165, got: " ++ byte);
         state = \failed;
       };
       ^state;
@@ -32,7 +32,7 @@ GenericResponseDecoder {
         // mark success if we aren't expecting more data
         if (numExpectedBytes == 2) { state = \success; };
       } {
-        ("FAILURE: Received Error Code: " ++ byte).postln;
+        RotoLogger.getInstance.logErrorNonFatal("FAILURE: Received Error Code: " ++ byte);
         state = \failed;
       };
       ^state;
@@ -97,7 +97,7 @@ GetSetupResponseDecoder : GenericResponseDecoder {
         nameBytes.add(byte);
         if (receivedBytes.size == numExpectedBytes) {
           setupName = String.fromNullTerminatedASCIIArray(nameBytes);
-          ("MIDI Setup: " ++ setupIndex ++ " " ++ setupName.quote).postln;
+          RotoLogger.getInstance.logInfo("MIDI Setup: " ++ setupIndex ++ " " ++ setupName.quote);
         };
       };
   }
@@ -182,7 +182,9 @@ NotificationDecoder {
     // Byte 1: start byte — must be 0x5A (90)
     if (receivedBytes.size == 1) {
       if (byte != 90) {
-        ("NOTIFICATION ERROR: Expected 0x5A, got: 0x" ++ byte.asHexString(2)).postln;
+        RotoLogger.getInstance.logErrorNonFatal(
+          "NOTIFICATION ERROR: Expected 0x5A, got: 0x" ++ byte.asHexString(2)
+        );
         state = \failed;
       };
       ^state;
