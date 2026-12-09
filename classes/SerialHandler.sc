@@ -1,134 +1,161 @@
 SerialHandler {
-
   var <>writerRoutine;
   var <>readerRoutine;
   var <>serialPort;
   var <>port;
   var <>writeFile;  // Second handle on the same device, used to write each frame in a single write()
   var <>writeQueue;
-  var <>activeCommand;
-  var <>timeoutTime;
+  var <>activeCommand = nil;
+  var <>timeoutTime = 0;
+  var <>timeoutDuration = 2;
   var <>logger;
   var <>notificationDecoder;
-  var <>inNotification;  // nil = awaiting first byte, true = in notification frame, false = in response frame
-  var <>drainUntil;      // SystemClock.beats deadline: incoming bytes are discarded and writer idles until this passes
-  var <>drainDuration;   // How long to drain after a timeout/failure
-  var <>openSettleTime;  // How long to hold the queue after opening the port
-  var <>nextGroupId;
+  var <>inNotification = nil;  // nil = awaiting first byte, true = in notification frame, false = in response frame
+  var <>drainUntil = 0;      // SystemClock.beats deadline: incoming bytes are discarded and writer idles until this passes
+  var <>drainDuration = 0.25;   // How long to drain after a timeout/failure
+  var <>openSettleTime = 0.5;  // How long to hold the queue after opening the port
+  var <>nextGroupId = 0;
 
   *new { |port|
     ^super.new.init(port);
   }
 
-  init { |port|
+  init { |serialPort|
     logger = RotoLogger.getInstance();
-    activeCommand = nil;
-    timeoutTime = 0;
-    drainUntil = 0;
-    drainDuration = 0.25;
-    openSettleTime = 0.5;
-    nextGroupId = 0;
 
-    writeQueue = List.new;
-    inNotification = nil;
     notificationDecoder = NotificationDecoder.new({ |type, subType, payload|
-      this.logger.logWarn(
+      logger.logWarn(
         "Notification received but no handler registered. Type: 0x"
           ++ type.asHexString(2) ++ " SubType: 0x" ++ subType.asHexString(2)
       );
     });
 
-    if (port.isNil or: {SerialPort.devices().includesEqual(port).not}) {
-      this.logger.logError("You must provide a valid port. Select from: " ++ SerialPort.devices);
+    if (serialPort.isNil or: {SerialPort.devices().includesEqual(serialPort).not}) {
+      logger.logError("You must provide a valid port. Select from: " ++ SerialPort.devices);
     };
 
-    this.port = port;
+    port = serialPort;
+  }
 
-    writerRoutine = Routine {
-      // Only reached if a response never arrives: a command completes as soon as its response does.
-      // ROTO has taken over 500ms to acknowledge a stepped switch config.
-      var timeoutDuration = 2;
-      var messageToSend;
+  createWriterRoutine {
+    ^Routine {
 
       loop {
-        // 1. Check for Timeout
-        if (
-          activeCommand.notNil
-            and: { timeoutTime > 0 }
-            and: { SystemClock.beats > timeoutTime }
-        ) {
-          if (activeCommand.responseDecoder.timedOut == \success) {
-            this.handleResponseState(\success, nil);
-          } {
-            this.abortActiveCommand("TIMED OUT");
-          };
-        };
-
-        // 2. Process the Write Queue
-        //
-        // drainUntil holds the queue while stray bytes from an aborted command are discarded.
-        if (
-          activeCommand.isNil
-            and: { writeQueue.notEmpty }
-            and: { SystemClock.beats >= drainUntil }
-        ) {
-
-          // Get the message from the front of the queue
-          activeCommand = writeQueue.removeAt(0);
-
-          // Convert message List to Int8Array for SerialPort
-          messageToSend = Int8Array.newFrom(activeCommand.message);
-
-          this.logger.logDebug(
-            "Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">"
-          );
-
-          // Send the message
-          if (serialPort.notNil and: { serialPort.isOpen } and: { writeFile.notNil }) {
-            this.logger.logDebug(
-              "Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")
-            );
-            // IMPORTANT
-            // Don't use SerialPort.put/putAll: they issue one write() per byte, so the frame
-            // reaches ROTO split across many tiny USB packets and its parser misreads it
-            // (wrong fields, wrong mode, 0xFB errors, input lockups; ~90% of frames corrupted
-            // in testing). Writing the whole frame through the File handle sends it in one write().
-            writeFile.write(messageToSend);
-            writeFile.flush;
-
-            // Set the timeout for the expected response
-            timeoutTime = SystemClock.beats + timeoutDuration;
-          } {
-            this.logger.logError("Port not open, skipping command: " ++ activeCommand.name);
-            activeCommand = nil; // Clear command to process the next one
-          };
+        try { this.prWriterTick } { |err|
+          logger.logErrorNonFatal("writer error: " ++ err.errorString);
+          activeCommand = nil;  // don't get stuck on a bad command
         };
 
         // Yield frequently to allow the SystemClock to check timeout and process next item
         0.005.yield;
       };
     };
+  }
 
-    readerRoutine = Routine {
-      loop {
-        // Guard against serialPort being nil (before start or after stop)
-        if (serialPort.notNil and: { serialPort.isOpen }) {
-          // Drain all bytes available this cycle rather than one per poll.
-          // At 115200 baud a byte arrives every ~87 µs; a single 5 ms poll
-          // window can accumulate ~57 bytes (e.g. a 12-byte firmware-version
-          // response takes 12 cycles = 60 ms if we only read one per tick).
-          var byte = serialPort.next; // non-blocking; nil when buffer is empty
-          while { byte.notNil } {
-            this.logger.logDebug("Received byte: 0x" ++ byte.asHexString(2));
-            this.handleIncomingByte(byte);
-            byte = serialPort.next;
-          };
-        };
-        0.005.yield; // Yield to keep the clock cooperative
+  prWriterTick {
+    var messageToSend;
+
+    // 1. Check for Timeout
+    if (
+      activeCommand.notNil
+        and: { timeoutTime > 0 }
+        and: { SystemClock.beats > timeoutTime }
+    ) {
+      if (activeCommand.responseDecoder.timedOut == \success) {
+        this.handleResponseState(\success, nil);
+      } {
+        this.abortActiveCommand("TIMED OUT");
       };
     };
 
-    ^this;
+    // 2. Process the Write Queue
+    //
+    // drainUntil holds the queue while stray bytes from an aborted command are discarded.
+    if (
+      activeCommand.isNil
+        and: { writeQueue.notEmpty }
+        and: { SystemClock.beats >= drainUntil }
+    ) {
+
+      // Get the message from the front of the queue
+      activeCommand = writeQueue.removeAt(0);
+
+      // Convert message List to Int8Array for SerialPort
+      messageToSend = Int8Array.newFrom(activeCommand.message);
+
+      logger.logDebug(
+        "Sending command: " ++ "<" ++ activeCommand.name ++ " : " ++ activeCommand.code ++ ">"
+      );
+
+      // Send the message
+      if (serialPort.notNil and: { serialPort.isOpen } and: { writeFile.notNil }) {
+        logger.logDebug(
+          "Sending (hex): " ++ messageToSend.collect ({|i| i.asHexString(2); }).join(" ")
+        );
+
+        // IMPORTANT
+        // Don't use SerialPort.put/putAll: they issue one write() per byte, so the frame
+        // reaches ROTO split across many tiny USB packets and its parser misreads it
+        // (wrong fields, wrong mode, 0xFB errors, input lockups; ~90% of frames corrupted
+        // in testing). Writing the whole frame through the File handle sends it in one write().
+        writeFile.write(messageToSend);
+        writeFile.flush;
+
+        // Set the timeout for the expected response
+        timeoutTime = SystemClock.beats + timeoutDuration;
+      } {
+        logger.logError("Port not open, skipping command: " ++ activeCommand.name);
+        activeCommand = nil; // Clear command to process the next one
+      };
+    };
+  }
+
+  createReaderRoutine {
+    ^Routine {
+      loop {
+
+        try { this.prReaderTick } { |err|
+          logger.logErrorNonFatal("reader error: " ++ err.errorString);
+          inNotification = nil;
+        };
+
+        0.005.yield;
+      };
+    };
+  }
+
+  prReaderTick {
+    if (serialPort.notNil and: { serialPort.isOpen }) {
+      var byte = serialPort.next; // non-blocking; nil when buffer is empty
+      while { byte.notNil } {
+        logger.logDebug("Received byte: 0x" ++ byte.asHexString(2));
+        this.handleIncomingByte(byte);
+        byte = serialPort.next;
+      };
+    };
+  }
+
+  startReadAndWriteRoutines {
+    writerRoutine !? { _.stop };
+    readerRoutine !? { _.stop };
+
+    writeQueue = List.new;
+    activeCommand = nil;
+    timeoutTime = 0;
+    inNotification = nil;
+
+    // Hold the queue briefly after opening: commands sent straight away have locked up ROTO's input
+    drainUntil = SystemClock.beats + openSettleTime;
+
+    writerRoutine = this.createWriterRoutine.play(SystemClock);
+    readerRoutine = this.createReaderRoutine.play(SystemClock);
+  }
+
+  cmdPeriod {
+    if (serialPort.notNil) {
+      logger.logDebug("CmdPeriod: restarting serial routines");
+      this.startReadAndWriteRoutines;
+    };
   }
 
   handleIncomingByte { |byte|
@@ -138,7 +165,7 @@ SerialHandler {
     // After a timeout/failure, discard everything for drainDuration so a late response
     // can't be attributed to the next command, or misread as a notification.
     if (SystemClock.beats < drainUntil) {
-      this.logger.logDebug("Draining stray byte: 0x" ++ byte.asHexString(2));
+      logger.logDebug("Draining stray byte: 0x" ++ byte.asHexString(2));
       ^this;
     };
 
@@ -166,7 +193,7 @@ SerialHandler {
 
     // --- Response path ---
     if (activeCommand.isNil) {
-      this.logger.logDebug(
+      logger.logDebug(
         "WARNING: Received unsolicited response byte (0x" ++ byte.asHexString(2) ++ ") with no active command"
       );
       inNotification = nil; // reset frame state so next frame can be routed correctly
@@ -186,7 +213,7 @@ SerialHandler {
     // State machine logic for the response
     if (responseState == \success) {
       if (command.message.notNil) {
-        this.logger.logInfo("SUCCESS: Command <" ++ command.name ++ "> completed.");
+        logger.logInfo("SUCCESS: Command <" ++ command.name ++ "> completed.");
       };
 
       activeCommand = nil;
@@ -197,7 +224,7 @@ SerialHandler {
         try {
           command.onSuccess.value(command);
         } { |error|
-          this.logger.logErrorNonFatal("onSuccess callback failed: " ++ error.errorString);
+          logger.logErrorNonFatal("onSuccess callback failed: " ++ error.errorString);
         };
       };
     };
@@ -215,7 +242,7 @@ SerialHandler {
     var group = activeCommand.group;
     var dropped;
 
-    this.logger.logErrorNonFatal(
+    logger.logErrorNonFatal(
       "Command <" ++ activeCommand.name ++ "> " ++ reason ++ " — giving up"
     );
 
@@ -224,7 +251,7 @@ SerialHandler {
       writeQueue = writeQueue.reject { |cmd| dropped.includes(cmd) };
 
       if (dropped.notEmpty) {
-        this.logger.logErrorNonFatal(
+        logger.logErrorNonFatal(
           "Aborted rest of group, dropped: " ++ dropped.collect { |cmd| "<" ++ cmd.name ++ ">" }.join(
             " "
           )
@@ -243,8 +270,13 @@ SerialHandler {
   }
 
   start {
-    this.serialPort = SerialPort.new(
-      port: this.port,
+    if (serialPort.notNil and: {serialPort.isOpen}) {
+      logger.logInfo("SerialPort is already open - not starting SerialHandler")
+      ^this;
+    };
+
+    serialPort = SerialPort.new(
+      port: port,
       baudrate: 115200,
       databits: 8,
       stopbit: false, // false for 1 bit stop
@@ -255,29 +287,28 @@ SerialHandler {
     );
 
     // Verify if the port opened successfully
-    if (this.serialPort.isOpen) {
-      this.logger.logInfo("Serial port opened successfully: " ++ this.port);
+    if (serialPort.isOpen) {
+      logger.logInfo("Serial port opened successfully: " ++ port);
 
       // All frames are written through this handle (see the writer routine for why).
       // "ab" rather than "wb" to avoid O_TRUNC on the device
-      writeFile = File(this.port, "ab");
+      writeFile = File(port, "ab");
       if (writeFile.isOpen.not) {
         writeFile = nil;
-        this.serialPort.close;
-        this.serialPort = nil;
-        this.logger.logError("Failed to open write handle for serial port: " ++ this.port);
+        serialPort.close;
+        serialPort = nil;
+        logger.logError("Failed to open write handle for serial port: " ++ port);
       };
 
-      this.serialPort.doneAction = { this.logger.logInfo("RotoControl serial port got closed.") };
-      // Hold the queue briefly after opening: commands sent straight away have locked up ROTO's input
-      drainUntil = SystemClock.beats + openSettleTime;
-      this.writerRoutine.play(SystemClock);
-      this.readerRoutine.play(SystemClock);
+      serialPort.doneAction = { logger.logInfo("RotoControl serial port got closed.") };
+
+      this.startReadAndWriteRoutines();
+      CmdPeriod.add(this);
     } {
-      this.logger.logError(
+      logger.logError(
         "Failed to open serial port! Check name, permissions, or if it's in use."
       );
-      this.serialPort = nil;
+      serialPort = nil;
     };
   }
 
@@ -290,32 +321,32 @@ SerialHandler {
       serialPort.close;
       serialPort = nil;
     };
-    if (writerRoutine.notNil and: { writerRoutine.isPlaying }) {
+    if (writerRoutine.notNil) {
       writerRoutine.stop;
-      this.logger.logDebug("RotoControl Writer Routine stopped.");
     };
-    if (readerRoutine.notNil and: { readerRoutine.isPlaying }) {
+    if (readerRoutine.notNil) {
       readerRoutine.stop;
-      this.logger.logDebug("RotoControl Reader Routine stopped.");
     };
+
+    writeQueue = List.new;
+
+    CmdPeriod.remove(this);
   }
 
   write { |rotoCommand|
-    if (rotoCommand.class != RotoCommand) {
-      this.logger.logError("Argument is not an instance of RotoCommand");
-    };
-
     if (rotoCommand.message.isNil) {
-      this.logger.logError("Command message is not set");
+      logger.logError("Command message is not set");
     };
 
     if (serialPort.notNil and: { serialPort.isOpen }) {
-      this.logger.logDebug(
+      logger.logDebug(
         "Adding command to write queue: " ++ rotoCommand.name ++ " : " ++ rotoCommand.message
       );
       writeQueue.add(rotoCommand);
     } {
-      this.logger.logError("Serial port not open, message not added to queue: " ++ rotoCommand.name);
+      logger.logErrorNonFatal(
+        "Serial port not open, message not added to queue: " ++ rotoCommand.name
+      );
     };
   }
 
