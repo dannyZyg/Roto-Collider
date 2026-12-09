@@ -2,7 +2,7 @@ RotoParam {
   var <key;
   var <spec;
   var <config; // config is a RotoKnob or RotoSwitch
-  var <bus; // normalised value, on Server.default bus.
+  var <>bus; // normalised value, on Server.default bus.
   var midiHandler;
   var midiHandlerAction;
   var bootAction;
@@ -15,17 +15,20 @@ RotoParam {
     key = argKey;
     spec = argSpec;
     config = argConfig;
-    this.allocBus;
-    bootAction = { this.allocBus; };
-    ServerBoot.add(bootAction, Server.default);
   }
 
-  // The server resets its bus allocator and bus values on boot, so the old index may be given
-  // to something else. Allocate a fresh bus and restore the current value.
-  // The old bus isn't freed, as its index now belongs to the new allocator.
   allocBus {
     bus = Bus.control(Server.default, 1);
+
+    this.setBusRestoreBootAction();
+
     bus.set(this.normaliseParamVal(spec.default));
+  }
+
+  setBusRestoreBootAction {
+    // restore the bus if the server is rebooted
+    bootAction = { this.allocBus; };
+    ServerBoot.add(bootAction, Server.default);
   }
 
   isKnob { ^config.isKindOf(RotoKnob); }
@@ -49,6 +52,9 @@ RotoParam {
     if (config.isNil) {
       Error("RotoKnob or RotoSwitch must be set before listening.").throw;
     };
+
+    // Create a bus for this param - it may already exist from a setup hand over
+    if (bus.isNil) { this.allocBus };
 
     this.unlisten;
     midiHandler = midiHandlerArg;
@@ -85,5 +91,12 @@ RotoParam {
 
   printOn { |stream|
     stream << this.class.name << "(" << key << ": " << this.value << ")";
+  }
+
+  releaseBus {
+    var released = this.bus;
+    ServerBoot.remove(bootAction, Server.default);
+    bus = nil;
+    ^released;
   }
 }

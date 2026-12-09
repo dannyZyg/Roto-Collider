@@ -15,7 +15,7 @@ RotoSetup {
   var <knobParams;
   var <switchParams;
   var lookup;
-  var <handler;
+  var <midiHandler;
 
   *new { |index = 0, name, channel, knobs, switches, ccOffset = 0, switchCcOffset, defaults|
     ^super.new.init(
@@ -223,14 +223,14 @@ RotoSetup {
     ^event;
   }
 
-  listen { |argHandler|
-    handler = argHandler;
-    this.params.do(_.listen(handler));
+  listen { |argMidiHandler|
+    midiHandler = argMidiHandler;
+    this.params.do(_.listen(midiHandler));
   }
 
   unlisten {
     this.params.do(_.unlisten);
-    handler = nil;
+    midiHandler = nil;
   }
 
   // Moves the controls on the device to their current values, see RotoParam.sendToDevice
@@ -240,6 +240,26 @@ RotoSetup {
 
   free {
     this.params.do(_.free);
-    handler = nil;
+    midiHandler = nil;
+  }
+
+  handOverBusses { |newSetup|
+    var logger = RotoLogger.getInstance();
+
+    var transfer = {|oldParams, newParams|
+
+      oldParams.do{|oldParam|
+        newParams.do{|newParam|
+          if (oldParam.config.setup == newParam.config.setup and: {oldParam.config.control == newParam.config.control}) {
+            logger.logDebug("Transferring bus from % to %".format(oldParam.key, newParam.key));
+            newParam.bus = oldParam.releaseBus();
+            newParam.setBusRestoreBootAction();
+          };
+        }
+      };
+    };
+
+    transfer.(this.knobParams, newSetup.knobParams);
+    transfer.(this.switchParams, newSetup.switchParams);
   }
 }

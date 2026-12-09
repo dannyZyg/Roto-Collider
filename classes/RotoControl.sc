@@ -495,7 +495,8 @@ RotoControl {
   }
 
   // Sends a RotoSetup's control configs, and its setup name if it has one, then starts it listening
-  // for incoming MIDI. A RotoSetup previously sent to the same setup stops listening (its busses are kept).
+  // for incoming MIDI. A RotoSetup previously sent to the same setup stops listening
+  // (its busses are kept and transferred to the new setup's parameters which occupy the same slot).
   sendSetup { |rotoSetup|
     var previous;
 
@@ -510,7 +511,11 @@ RotoControl {
     if (rotoSetup.name.notNil) { this.setSetupName(rotoSetup.index, rotoSetup.name.asString) };
 
     previous = setups[rotoSetup.index];
-    if (previous.notNil and: { previous !== rotoSetup }) { previous.free };
+
+    if (previous.notNil) {
+      previous.handOverBusses(rotoSetup);
+    };
+
     setups[rotoSetup.index] = rotoSetup;
 
     rotoSetup.listen(this.midiHandler);
