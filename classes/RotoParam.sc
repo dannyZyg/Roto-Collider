@@ -22,7 +22,7 @@ RotoParam {
 
     this.setBusRestoreBootAction();
 
-    bus.set(this.normaliseParamVal(spec.default));
+    bus.set(spec.default);
   }
 
   setBusRestoreBootAction {
@@ -41,7 +41,7 @@ RotoParam {
 
   // Mapped value; spec.default until the control is touched
   value {
-    ^if (bus.isNil) { spec.default } { spec.map(bus.getSynchronous) };
+    ^if (bus.isNil) { spec.default } { bus.getSynchronous };
   }
 
   normaliseParamVal { |val|
@@ -60,7 +60,7 @@ RotoParam {
     midiHandler = midiHandlerArg;
 
     midiHandlerAction = { |val|
-      bus.set(this.normaliseParamVal(val));
+      bus.set(spec.map(this.normaliseParamVal(val)));
     };
 
     midiHandler.addAction(this.channel - 1, this.cc, midiHandlerAction, config.controlMode);
@@ -77,7 +77,9 @@ RotoParam {
 
   asMap { ^bus.asMap }
 
-  asControlInput { ^this.asMap; }
+  asControlInput {
+    ^if(bus.isNil) { spec.default } { bus.asMap };
+  }
 
   asStream { ^Routine { loop { this.value.yield; } } }
 
