@@ -81,8 +81,6 @@ Pbindef(\p,
 
 Ensure your Roto-Control device is connected and the serial port is accessible before use (make sure ROTO-SETUP is closed).
 
----
-
 ## Basic Setup
 
 ```supercollider
@@ -104,8 +102,6 @@ r.getMode;  // Should post to console e.g. RotoControl Mode: mode=midi page=0
 // Switch mode and page (\midi: pages 0-3, \plugin: pages 0-7, \mix)
 r.setMode(\midi, 0);
 ```
-
----
 
 ## Configuring the controls via RotoKnob & RotoSwitch
 
@@ -212,8 +208,6 @@ r.setControls(knobs, switches);
 )
 ```
 
----
-
 ## Configuring the controls via ControlSpec
 
 A `RotoSetup` maps a list of `ControlSpec`s onto the knobs and switches of one setup at a time. These specs map more directly onto the actual parameters you want to design, allowing you to think in ranges relating to music rather than MIDI values. They can then be used in `SynthDef`, patterns or generic code.
@@ -304,8 +298,6 @@ Ndef(\x, { LPF.ar(Saw.ar(100), ~setup[\cutoff].kr) })
 
 ~setup[\trig].action = { |value, param| if (value > 0) { Synth(\kick) } };
 ```
-
----
 
 ## Viewing Colors
 
