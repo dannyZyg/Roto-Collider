@@ -1,0 +1,12 @@
+(
+  name: "Roto-Collider",
+  summary: "SuperCollider configuration layer for Roto-Control",
+  author: "Danny Keig",
+  version: "1.0.0",
+  schelp: "",      // help file to open from the Quarks GUI
+  dependencies: [],   // names, URLs, or "url@tag"
+  license: "GPL-3.0",
+  url: "https://github.com/dannyZyg/Roto-Collider",
+  copyright: "Danny Keig, 2026",
+  since: "2026"
+)
