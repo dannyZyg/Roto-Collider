@@ -1,6 +1,6 @@
 RotoLogger {
   classvar <>instance;
-  classvar <>currentLevel = \info;
+  classvar <>currentLevel = \warn;
   classvar levels;
 
   *initClass {
