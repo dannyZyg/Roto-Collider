@@ -245,7 +245,7 @@ The same list generates the `RotoKnob`/`RotoSwitch` configs and maps incoming va
   ]
 );
 
-r.sendSetup(~setup);   // send the configs (and name) to the device, and start listening for MIDI
+r.sendSetup(~setup);   // send the setups (and name) to the device, and start listening for MIDI
 r.setSetup(0);         // sendSetup doesn't switch to the setup
 )
 ```
@@ -256,10 +256,9 @@ Several can be sent at once:
 r.sendSetups([~drums, ~synth]);
 ```
 
-STILL VALID?
-`r.setups` holds the last `RotoSetup` sent to each setup. Sending a new one to the same setup (e.g. re-evaluating its code) stops the old one listening; its busses are kept so running synths don't break.
+`r.setups` holds the last `RotoSetup` sent to each setup. Sending a new one to the same setup (e.g. re-evaluating its code) performs a transfer of busses from old to new setups occupying the same slots.
 
-Each item is `key -> entry`. Order sets the control index (0-31: 0-7 is page 1, 8-15 page 2...). Keys must be unique across knobs and switches.
+Each item is `key -> entry`. Order sets the control index (0-31: 0-7 is page 1, 8-15 page 2...), though positions can be overridden. Keys must be unique across knobs and switches.
 
 Ways of specifying controls:
 
@@ -287,7 +286,7 @@ Switch entries are `\push`, `\toggle`, a spec (a toggle; more than 2 discrete va
 r.setSetupName(1, "my synthdef");
 ```
 
-##### Using values
+#### Using values
 
 ```supercollider
 ~setup.cutoff                       // same as ~setup[\cutoff], completes in editors that list keys
@@ -303,19 +302,6 @@ Ndef(\x, { LPF.ar(Saw.ar(100), ~setup[\cutoff].kr) })
 ~setup[\trig].action = { |value, param| if (value > 0) { Synth(\kick) } };
 ```
 
-##### Control positions
-
-`sendSetup` resets values to the spec defaults and moves the knobs and toggles there: straight away if it's the current setup, otherwise the first time you switch to it. After that the device remembers positions across setup and page changes itself. Push switches aren't moved.
-
-`RotoControl` asks the device for its mode and current setup on the first `sendSetup`, and tracks them from then on (`r.currentMode`, `r.currentSetupIndex`). The device resets its knobs shortly after acknowledging a config update and gives no signal when it's done, so the CCs are sent `r.defaultsDelay` (0.5s) later. Raise it if the knobs don't move.
-
-```supercollider
-~setup.reset;          // back to spec defaults, without moving the controls
-~setup.sendToDevice;   // move the controls to the current values
-```
-
-Values are 7-bit, 128 positions across the range. For wide exponential specs like `\freq` (20-20000 Hz) that's roughly a semitone per position.
-
 ### Viewing Colors
 
 You can reference the IDs of the available colours by opening a colour palette.
@@ -323,9 +309,6 @@ You can reference the IDs of the available colours by opening a colour palette.
 ```supercollider
 // Open color palette viewer
 RotoControl.showColours;
-
-// Open as a swatch grid (toggle with the button in the window)
-RotoControl.showColours(\swatch);
 ```
 
 ![roto-control colours](./screenshots/roto-control-colours.png)
