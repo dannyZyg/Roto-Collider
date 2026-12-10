@@ -81,10 +81,9 @@ Pbindef(\p,
 
 Ensure your Roto-Control device is connected and the serial port is accessible before use (make sure ROTO-SETUP is closed).
 
+---
 
-## Usage
-
-### Basic Setup
+## Basic Setup
 
 ```supercollider
 // Connect, finding the ROTO-CONTROL's serial port automatically (macOS only, via ioreg)
@@ -106,9 +105,11 @@ r.getMode;  // Should post to console e.g. RotoControl Mode: mode=midi page=0
 r.setMode(\midi, 0);
 ```
 
-### Configuring the controls via RotoKnob & RotoSwitch
+---
 
-#### RotoKnob
+## Configuring the controls via RotoKnob & RotoSwitch
+
+### RotoKnob
 
 Each haptic mode has its own convenience constructor, taking only the args that apply to that mode:
 
@@ -147,7 +148,7 @@ RotoKnob.knob(setup: 0, control: 3, name: "Cutoff", controlMode: \cc14, maxValue
 
 `RotoKnob.new` is still available and takes every arg, plus `hapticMode` (`\knob` (default), `\step`, `\centerIndent`).
 
-#### Switches
+### Switches
 
 | Constructor | Haptic behaviour | Mode-specific args |
 |---|---|---|
@@ -164,7 +165,7 @@ r.setControlSwitchConfig(switch);
 RotoSwitch.push(setup: 0, control: 1, name: "Kick", controlMode: \note, param: 36);
 ```
 
-#### Batch configure
+### Batch configure
 
 ```supercollider
 (
@@ -211,7 +212,9 @@ r.setControls(knobs, switches);
 )
 ```
 
-### Configuring the controls via ControlSpec
+---
+
+## Configuring the controls via ControlSpec
 
 A `RotoSetup` maps a list of `ControlSpec`s onto the knobs and switches of one setup at a time. These specs map more directly onto the actual parameters you want to design, allowing you to think in ranges relating to music rather than MIDI values. They can then be used in `SynthDef`, patterns or generic code.
 
@@ -286,7 +289,7 @@ Switch entries are `\push`, `\toggle`, a spec (a toggle; more than 2 discrete va
 r.setSetupName(1, "my synthdef");
 ```
 
-#### Using values
+### Using values
 
 ```supercollider
 ~setup.cutoff                       // same as ~setup[\cutoff], completes in editors that list keys
@@ -302,7 +305,9 @@ Ndef(\x, { LPF.ar(Saw.ar(100), ~setup[\cutoff].kr) })
 ~setup[\trig].action = { |value, param| if (value > 0) { Synth(\kick) } };
 ```
 
-### Viewing Colors
+---
+
+## Viewing Colors
 
 You can reference the IDs of the available colours by opening a colour palette.
 
