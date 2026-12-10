@@ -1,19 +1,71 @@
 # Roto-Collider
 
-A [SuperCollider](https://supercollider.github.io/) Quark providing configuration as sclang code for [Roto-Control](https://www.melbourneinstruments.com/rotocontrol) by Melbourne Instruments.
+A [SuperCollider](https://supercollider.github.io/) Quark providing configuration-as-code (sclang) for [Roto-Control](https://www.melbourneinstruments.com/rotocontrol) by Melbourne Instruments.
 
 - **Store your Roto-Control configuration within your SuperCollider project/composition**
-- **Update configurations contextually via code**
-- **Pair each knob or switch with a ControlSpec for simple parameter design and named usage**
-- **Receive Roto-Control MIDI data seamlessly**
+- **Update configurations programmatically via code instead of via the ROTO-SETUP GUI**
+- **Pair each knob or switch with a ControlSpec for simple parameter design, named usage and mapping**
+- **Receive Roto-Control MIDI data seamlessly (14 bit supported)**
 
+**Important things to know**:
+
+- Before using, please backup all current configurations using the ROTO-SETUP app!
+- So far only the MIDI configuration mode has been implemented, not the Plugin Mode.
+- NRPN configurations can be sent to the device, but MIDI receive for these is not yet implemented
+- MIDI values are written to a Bus and read back by the language synchronously - using non-local servers is not supported
 
 There are two ways of configuring and updating controls:
 
-1. [Configure via `Spec`s](#configuring-the-controls-via-controlspec) (suggested — handles parameter design and MIDI data)
-2. [Configure using RotoKnob & RotoSwitch](#configuring-the-controls-via-rotoknob--rotoswitch) (for basic code as device configuration only)
+1. [Configure using RotoKnob & RotoSwitch](#configuring-the-controls-via-rotoknob--rotoswitch) (for basic code as device configuration only - roll your own MIDI handling)
+2. [Configure via `Spec`s](#configuring-the-controls-via-controlspec) (lean configuration that also handles parameter design and MIDI data - suggested!)
 
-*So far only the MIDI configuration mode has been implemented, not the Plugin Mode.*
+## Example
+
+Here's a small example using the second approach to define knobs and switches.
+
+```supercollider
+// create your main RotoControl object
+~rc = RotoControl.new();
+
+// define individual MIDI setups which will configure the physical controls on Roto-Control
+~fx = RotoSetup(
+  name: \mySetup, // changes the MIDI setup name
+  index: 0, // setup number
+  defaults: (colour: 6), // sets all controls to colour 6, but could be overridden per control
+  knobs: [
+    \decay -> (spec: ControlSpec(0.01, 10, \lin, 0, 5)),
+    \mix -> (spec: ControlSpec(0, 10, 4, 0, 5)),
+    \degree -> (spec: ControlSpec(0, 13, \lin, 1, 0)), // will become a stepped knob (0 - 13)
+    \modDepth -> [-1, 1, \lin, 1],  // another way of writing a stepped knob ([].asSpec)
+    \pan -> \pan, // will use the default \pan spec (-1.0 - 1.0) and create a center indent
+    \namedSteps -> (spec: [1, 3, \lin, 1, 1], steps: ["one", "two", "three"]), // define text labels for steps
+  ],
+  switches: [
+    \delayMute -> \toggle, // will create a toggle switch
+    \push -> \push, // will create a momentary switch
+    \octave -> (spec: [-1, 1, \lin, 1, 0]), // will create a stepped switch
+  ]
+);
+
+// update the device (clearing any control slots which are undefined above)
+~rc.sendSetups([~fx], shouldClear: true);
+
+
+// using the value
+
+// reading back the bus via a ControlSpec to output a meaningful value
+~fx[pan].value // would return a value between -1.0 and 1.0
+
+// using in a pattern
+Pbindef(\p,
+  \instrument, \myInstrument,
+  \mod, ~fx[\modDepth].asPattern, // maps to the event (updated each event)
+  \pan, ~fx[\pan].asMap, // maps the Control Bus to the Synth for smooth server side control
+).play(~clock);
+
+
+```
+
 
 ## Installation
 
@@ -33,8 +85,6 @@ Ensure your Roto-Control device is connected and the serial port is accessible b
 ## Usage
 
 ### Basic Setup
-
-*Before using, please backup any current configurations you don't want to lose from within the ROTO-SETUP app*
 
 ```supercollider
 // Connect, finding the ROTO-CONTROL's serial port automatically (macOS only, via ioreg)
@@ -127,7 +177,7 @@ var knobs = [
     steps: ["one", "two", "three", "four"]
   ),
   RotoKnob.centerIndent(setup: 1, control: 1, colour: 1, name: "Ctrl 1"),
-] ++ (2..7).collect { |i|
+] ++ (2..8).collect { |i|
   RotoKnob.knob(
     setup: 1,
     control: i,
@@ -200,25 +250,25 @@ r.setSetup(0);         // sendSetup doesn't switch to the setup
 )
 ```
 
-Several can be sent at once, each must use a different setup:
+Several can be sent at once:
 
 ```supercollider
 r.sendSetups([~drums, ~synth]);
 ```
 
+STILL VALID?
 `r.setups` holds the last `RotoSetup` sent to each setup. Sending a new one to the same setup (e.g. re-evaluating its code) stops the old one listening; its busses are kept so running synths don't break.
-
 
 Each item is `key -> entry`. Order sets the control index (0-31: 0-7 is page 1, 8-15 page 2...). Keys must be unique across knobs and switches.
 
-Knob entries:
+Ways of specifying controls:
 
 | Entry | Example | Spec |
 |---|---|---|
-| Spec name | `\cutoff -> \freq` | `\freq.asSpec` |
-| Array | `\res -> [0, 1]` | `[0, 1].asSpec` |
-| ControlSpec | `\wave -> ControlSpec(0, 3, step: 1)` | as given |
-| Event | `\cutoff -> (spec: \freq, colour: 5)` | `spec` plus options |
+| Spec name | `\cutoff -> \freq` | equivalent of `\freq.asSpec` - can use any of the [default specs from `Spec`](https://doc.sccode.org/Classes/Spec.html) (e.g. `\pan`, `\db`) |
+| Array | `\res -> [0, 1]` | equivalent of `[0, 1].asSpec` |
+| ControlSpec | `\wave -> ControlSpec(0, 3, step: 1)` | defined explicitly |
+| Event | `\cutoff -> (spec: \freq, colour: 5)` | `spec` plus other device options |
 
 Keys can't be the name of a RotoSetup method (e.g. `name`, `index`, `value`), since `~setup.key` is shorthand for `~setup[\key]`.
 
@@ -231,7 +281,7 @@ The haptic mode is chosen from the spec unless given:
 
 Switch entries are `\push`, `\toggle`, a spec (a toggle; more than 2 discrete values cycle through named steps), or an Event with `hapticMode`, `spec`, `name`, `colour`, `ledOnColour`, `ledOffColour`, `steps`. The default switch spec is 0 or 1; a push sends 1 on press and 0 on release.
 
-`defaults` applies `colour`, `ledOnColour` and `ledOffColour` to every control, overridden by an item's own Event. The LED colours only affect switches.
+`defaults` applies `colour`, `ledOnColour` and `ledOffColour` to every control in the setup, overridden by an item's own Event entry. The LED colours only affect switches.
 
 ```supercollider
 r.setSetupName(1, "my synthdef");
@@ -242,7 +292,6 @@ r.setSetupName(1, "my synthdef");
 ```supercollider
 ~setup.cutoff                       // same as ~setup[\cutoff], completes in editors that list keys
 ~setup[\cutoff].value               // mapped value (spec default until touched)
-~setup[\cutoff].raw                 // 0.0-1.0, or nil until touched
 ~setup.values                       // Event of all current values
 
 Pbind(\cutoff, ~setup[\cutoff])     // read on every event
