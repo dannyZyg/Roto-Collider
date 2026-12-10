@@ -2,8 +2,8 @@
 
 A [SuperCollider](https://supercollider.github.io/) Quark providing configuration-as-code (sclang) for [Roto-Control](https://www.melbourneinstruments.com/rotocontrol) by Melbourne Instruments.
 
-- **Store your Roto-Control configuration within your SuperCollider project/composition**
-- **Update configurations programmatically via code instead of via the ROTO-SETUP GUI**
+- **Store your Roto-Control setups within your SuperCollider project/composition**
+- **Update setups programmatically via code instead of via the ROTO-SETUP GUI**
 - **Pair each knob or switch with a ControlSpec for simple parameter design, named usage and mapping**
 - **Receive Roto-Control MIDI data seamlessly (14 bit supported)**
 
