@@ -102,6 +102,10 @@ RotoSetup {
     var spec = (opts[\spec] ?? key).asSpec;
     var hapticMode, steps, knob;
 
+    if (ControlMode.isNRPN(opts[\controlMode] ?? "")) {
+      RotoLogger.getInstance.logWarn("NRPN can be configured on device but MIDI receive is not yet supported.");
+    };
+
     this.validateSpec(key, spec);
 
     hapticMode = opts[\hapticMode] ?? { this.knobHapticModeFor(spec) };
@@ -131,6 +135,11 @@ RotoSetup {
     } {
       this.optionsFor(entry)
     };
+
+    if (ControlMode.isNRPN(opts[\controlMode] ?? "")) {
+      RotoLogger.getInstance.logWarn("NRPN can be configured on device but MIDI receive is not yet supported.");
+    };
+
     spec = (opts[\spec] ?? { ControlSpec(0, 1, step: 1) }).asSpec;
 
     this.validateSpec(key, spec);
