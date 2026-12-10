@@ -97,10 +97,20 @@ RotoSetup {
     ^defaults.copy.putAll(opts);
   }
 
+  prCreateSpec { |input|
+    var spec = input.asSpec;
+
+    if (spec.isNil) {
+      RotoLogger.getInstance.logError("Error when converting '%' to a spec. Must provide a valid spec".format(input));
+    };
+
+    ^spec;
+  }
+
   makeKnobParam { |key, entry, controlIndex|
-    var opts = this.optionsFor(entry);
-    var spec = (opts[\spec] ?? key).asSpec;
     var hapticMode, steps, knob;
+    var opts = this.optionsFor(entry);
+    var spec = this.prCreateSpec(opts[\spec] ?? key);
 
     if (ControlMode.isNRPN(opts[\controlMode] ?? "")) {
       RotoLogger.getInstance.logWarn("NRPN can be configured on device but MIDI receive is not yet supported.");
@@ -140,7 +150,7 @@ RotoSetup {
       RotoLogger.getInstance.logWarn("NRPN can be configured on device but MIDI receive is not yet supported.");
     };
 
-    spec = (opts[\spec] ?? { ControlSpec(0, 1, step: 1) }).asSpec;
+    spec = this.prCreateSpec(opts[\spec] ?? { ControlSpec(0, 1, step: 1) });
 
     this.validateSpec(key, spec);
 
