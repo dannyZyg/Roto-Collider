@@ -1,5 +1,5 @@
 RotoControl {
-  const <supportedFirmwareVersion = '3.2.1';
+  const <minimumFirmwareVersion = '3.2.1';
   const <serialAPIVersion = '1.3';
   var <>logger;
   var <>serialHandler;
@@ -142,7 +142,7 @@ RotoControl {
   }
 
   info {
-    ("Supported ROTO-CONTROL Firmware Version: " ++ supportedFirmwareVersion).postln;
+    ("Minimum ROTO-CONTROL Firmware Version: " ++ minimumFirmwareVersion).postln;
     ("Serial API Version " ++ serialAPIVersion).postln;
   }
 
