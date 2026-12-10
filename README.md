@@ -338,3 +338,11 @@ r.stop;
 // Remove a RotoSetup's MIDI actions and free its busses
 ~setup.free;
 ```
+
+## Regarding AI
+
+While AI was used sparingly for debugging, this program was largely written by hand and was by no means vibe-coded.
+
+## Acknowledgments
+
+- Mads Kjeldgaard [14 bit MIDI parsing](https://github.com/madskjeldgaard/cc14)
